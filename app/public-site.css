@@ -1,26 +1,68 @@
 /* =====================================================================
-   OH-20221 AFJROTC — Public site (v3)
+   OH-20221 AFJROTC — Public site
    ---------------------------------------------------------------------
-   A deliberate move away from the generated-looking v2. The rules below
-   are constraints, not suggestions — breaking one is what made the old
-   version look templated.
+   ONE theme across both surfaces. The public site and the cadet portal
+   are the same product, so the public site does not define a palette of
+   its own — it inherits the :root tokens in globals.css that the
+   sign-in page uses. Near-black --surface-0, the purple accent, Space
+   Grotesk over Inter. Change the portal and this follows it.
 
-     1. ONE accent (purple, taken from the sign-in page). No second hue.
-     2. No gradients used as color. Gradients exist only as scrims over
+   The discipline below is what stops that palette looking templated,
+   and it matters more than the hues do.
+
+   THE SIGNATURE — the name tape
+   Section labels are set as name tapes: the sewn strip of cloth
+   carrying tracked capitals on the chest of every uniform.
+
+   It replaces the 01 / 02 / 03 numbering that used to run down this
+   page, which asserted a sequence the page does not have — Mission,
+   About, Staff, FAQ and Contact are not steps — and which page.tsx had
+   to renumber from 06 to 05 when the FAQ table came back empty. A
+   number that moves because a query found nothing was never carrying
+   information. The tape says what a section is. It does not count.
+
+   RULES — constraints, not suggestions
+     1. ONE accent, the portal's purple. No second hue as decoration.
+     2. No gradients as colour. Gradients exist only as scrims over
         photography, where they do real work.
-     3. No blurred orbs, glows, or decorative blobs.
-     4. No glassmorphism. Panels are flat fills with hairline borders.
-     5. Radii stay at 2-4px. Nothing is a pill.
-     6. Structure comes from 1px rules and whitespace, not shadows.
-     7. Display type is a serif in sentence case. Caps are reserved for
-        small tracked labels.
-     8. Layout is asymmetric and left-aligned. Centered symmetry reads
+     3. No orbs, glows, blurred blobs, or glassmorphism.
+     4. Radii stay at 2-4px. Nothing is a pill.
+     5. Structure comes from hairlines and whitespace, not shadows.
+     6. Display type is a geometric grotesk, set tight at large sizes.
+        Emphasis is weight and colour, never italic — Space Grotesk has
+        no drawn italic and a synthesised slant looks like a mistake.
+     7. Headlines are SENTENCE CASE. Capitals are reserved for small
+        tracked labels and name tapes. This is a citizenship programme,
+        not a recruiting poster; its voice is a sentence, not a shout.
+     8. Record data — unit designation, rank, dates, counts — is set in
+        mono. If it would appear on a form, it gets form type.
+     9. Layout is asymmetric and left-aligned. Centred symmetry reads
         as a template.
-     9. Icons are used sparingly and never sit in tinted rounded boxes.
 
-   Type scale is deliberately wide: the jump from body to display is
-   what creates hierarchy without decoration.
+   Contrast for every colour is documented at the token definitions in
+   globals.css. All pass WCAG AA.
 ===================================================================== */
+
+/* ── Tokens ─────────────────────────────────────────────────────────
+   Scoped to .pub-shell deliberately. globals.css defines these same
+   names in :root for the cadet portal, and the portal must not move
+   when the public site does. Overriding here — and nowhere else —
+   keeps the blast radius at exactly this subtree. */
+/* ── Tokens ─────────────────────────────────────────────────────────
+   The public site takes its palette and its display type from the SAME
+   :root tokens in globals.css that the sign-in page uses. There is no
+   second copy of the values here on purpose: a copy is a thing that
+   drifts. Restyle the portal and this follows it automatically.
+
+   That means near-black --surface-0, the purple accent, and Space
+   Grotesk over Inter — the sign-in page's language, applied to a public
+   site rather than reinvented for one.
+
+   The one addition is a mono, which has no palette opinion and does not
+   conflict with anything the portal sets. */
+.pub-shell {
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
 
 /* ── Shell ─────────────────────────────────────────────────────────── */
 .pub-shell {
@@ -81,11 +123,14 @@
   flex-direction: column;
   line-height: 1.25;
 }
+/* "OH-20221 AFJROTC" is a designation, not a name — it is issued, it
+   is looked up, it appears on paperwork. Mono says so, and it echoes
+   the tracked lockup at the top of the sign-in page. */
 .pub-brand__id {
-  font-family: var(--font-body);
-  font-weight: 600;
-  font-size: 0.94rem;
-  letter-spacing: -0.005em;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 0.84rem;
+  letter-spacing: 0.02em;
   color: var(--ink-strong);
 }
 .pub-brand__school {
@@ -284,18 +329,55 @@
   text-shadow: 0 1px 24px rgba(7, 9, 26, 0.75);
 }
 
+/* ── Name tape ──────────────────────────────────────────────────────
+   THE SIGNATURE. On a service uniform the name tape is a strip of the
+   same blue cloth, sewn on, carrying white tracked capitals. Here it
+   labels a section: wider than it is tall, hairline edge, squared off,
+   set in the same mono as every other piece of record data.
+
+   Used by the hero and by PageHeader — which is every non-home page —
+   so one motif carries the whole site without being hand-repeated
+   anywhere. */
 .pub-eyebrow {
-  display: block;
-  font-family: var(--font-body);
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.18em;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.36rem 0.7rem 0.32rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  background: var(--surface-1);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  /* The trailing letter-space would otherwise push the lettering left
+     of centre inside its own box. */
+  text-indent: 0.2em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--ink-strong);
+  white-space: nowrap;
+}
+/* Over footage the tape needs its own ground to hold up. */
+.pub-hero__content .pub-eyebrow {
+  background: rgba(7, 9, 26, 0.72);
+  border-color: rgba(170, 131, 219, 0.55);
+}
+
+/* The tape must not wrap — a name tape that breaks onto two lines is
+   not a name tape. The longest one on the site is the hero's "AIR FORCE
+   JUNIOR ROTC · UNIT OH-20221", which at the default size clears a
+   390px screen by about 12px and overflows a 360px one. Below that
+   breakpoint the lettering tightens instead of the tape wrapping. */
+@media (max-width: 430px) {
+  .pub-eyebrow {
+    padding-inline: 0.55rem;
+    font-size: 0.6rem;
+    letter-spacing: 0.14em;
+    text-indent: 0.14em;
+  }
 }
 
 .pub-hero__title {
-  margin-top: 1.3rem;
+  margin-top: 1.4rem;
   font-family: var(--font-display);
   font-weight: 500;
   font-size: clamp(2.5rem, 5.6vw, 4.4rem);
@@ -306,8 +388,8 @@
   color: #fff;
   text-wrap: balance;
 }
-/* Emphasis by weight and color, not italic — geometric grotesks have
-   weak obliques. */
+/* Emphasis by weight and colour, not italic: Space Grotesk has no drawn
+   italic, and asking for one only gets a synthesised slant. */
 .pub-hero__title em {
   font-style: normal;
   font-weight: 700;
@@ -317,6 +399,7 @@
 .pub-hero__lede {
   margin-top: 1.5rem;
   max-width: 34rem;
+  text-wrap: pretty;
   font-size: 1.03rem;
   line-height: 1.65;
   color: var(--ink);
@@ -327,6 +410,42 @@
   flex-wrap: wrap;
   gap: 0.75rem;
   margin-top: 2.25rem;
+}
+
+/* ── The one orchestrated moment ────────────────────────────────────
+   The page has no other animation, and that is the point: a single
+   staged entrance reads as deliberate where scattered effects read as
+   generated. The hero copy comes up in the order a person reads it —
+   tape, headline, lede, buttons — over well under a second total.
+
+   `backwards` fill is what holds each line hidden through its own
+   delay; without it they all flash in at once and then animate.
+
+   globals.css already collapses animation to ~0ms under
+   prefers-reduced-motion, but declaring nothing at all is better than
+   declaring something and neutralising it. */
+@media (prefers-reduced-motion: no-preference) {
+  .pub-hero__content > * {
+    animation: pub-rise 0.85s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  }
+  .pub-hero__content > :nth-child(1) {
+    animation-delay: 0.08s;
+  }
+  .pub-hero__content > :nth-child(2) {
+    animation-delay: 0.18s;
+  }
+  .pub-hero__content > :nth-child(3) {
+    animation-delay: 0.28s;
+  }
+  .pub-hero__content > :nth-child(4) {
+    animation-delay: 0.38s;
+  }
+}
+@keyframes pub-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.7rem);
+  }
 }
 
 /* Transport control for the looping video (WCAG 2.2.2). Square, quiet. */
@@ -479,17 +598,10 @@
     gap: 1rem;
   }
 }
+/* A block that holds a tape, so the tape shrinks to its own lettering
+   instead of stretching across the 13rem column. */
 .pub-sectionhead__label {
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--ink-faint);
-  padding-top: 0.55rem;
-}
-.pub-sectionhead__label .pub-num {
-  color: var(--accent);
-  margin-right: 0.6rem;
+  padding-top: 0.4rem;
 }
 .pub-h2 {
   font-family: var(--font-display);
@@ -570,10 +682,13 @@
 a.pub-card:hover {
   background: var(--surface-1);
 }
+/* Kept for lists that genuinely ARE ordered. The three pillars on the
+   home page are not, so page.tsx no longer emits it there. */
 .pub-card__index {
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
   color: var(--accent);
 }
 .pub-card__title {
@@ -593,7 +708,9 @@ a.pub-card:hover {
 .pub-card__meta {
   margin-top: auto;
   padding-top: 0.85rem;
-  font-size: 0.8rem;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  letter-spacing: 0.01em;
   color: var(--ink-faint);
 }
 
@@ -653,7 +770,7 @@ a.pub-card:hover {
   background: var(--surface-2);
 }
 .pub-person__rank {
-  font-family: var(--font-ui);
+  font-family: var(--font-mono);
   font-size: 0.66rem;
   font-weight: 600;
   letter-spacing: 0.14em;
@@ -1103,7 +1220,8 @@ a.pub-card:hover {
   border-color: var(--ink-faint);
 }
 .pub-result-count {
-  font-size: 0.8rem;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ink-faint);
@@ -1128,9 +1246,10 @@ a.pub-card:hover {
   border-bottom: 1px solid var(--line);
 }
 .pub-table thead th {
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--ink-faint);
   white-space: nowrap;
@@ -1223,9 +1342,10 @@ a.pub-card:hover {
 }
 
 .pub-updated {
-  font-size: 0.74rem;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
   font-weight: 500;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--ink-faint);
   margin-bottom: 2.5rem;
@@ -1396,4 +1516,151 @@ a.pub-card:hover {
 }
 .pub-turnstile:empty {
   display: none;
+}
+
+/* =====================================================================
+   Department / team navigation
+   ---------------------------------------------------------------------
+   These pages used to offer one way out: the breadcrumb back to the
+   index. Reading two departments meant four navigations. The block below
+   adds sibling stepping and a jump list, plus the group headings the
+   index now uses.
+   ===================================================================== */
+
+.org-group {
+  margin-bottom: 3rem;
+}
+
+.org-group:last-child {
+  margin-bottom: 0;
+}
+
+.org-nav {
+  margin: 0 0 2rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--pub-rule, rgba(11, 26, 56, 0.14));
+}
+
+.org-nav__steps {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 1rem;
+  align-items: center;
+}
+
+@media (max-width: 640px) {
+  .org-nav__steps {
+    grid-template-columns: 1fr;
+  }
+
+  /* The empty spacer exists only to hold the three-column grid together;
+     stacked, it would render as a mysterious gap. */
+  .org-nav__step--empty {
+    display: none;
+  }
+}
+
+.org-nav__step {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  text-decoration: none;
+  color: inherit;
+  font-size: 0.9rem;
+  line-height: 1.3;
+  min-width: 0;
+}
+
+.org-nav__step--next {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.org-nav__step:hover .org-nav__steplabel,
+.org-nav__step:focus-visible .org-nav__steplabel {
+  opacity: 1;
+}
+
+.org-nav__steplabel {
+  display: block;
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.55;
+  margin-bottom: 0.1rem;
+}
+
+.org-nav__all {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.85rem;
+  white-space: nowrap;
+  text-decoration: none;
+  color: inherit;
+  border: 1px solid var(--pub-rule, rgba(11, 26, 56, 0.2));
+  border-radius: 999px;
+  padding: 0.4rem 0.95rem;
+}
+
+.org-nav__all:hover,
+.org-nav__all:focus-visible {
+  border-color: currentColor;
+}
+
+.org-nav__jump {
+  margin-top: 1.25rem;
+}
+
+.org-nav__jump summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+.org-nav__jump summary:hover {
+  opacity: 1;
+}
+
+.org-nav__groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 1.25rem 2rem;
+  margin-top: 1rem;
+}
+
+.org-nav__grouph {
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.55;
+  margin: 0 0 0.4rem;
+}
+
+.org-nav__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.org-nav__link {
+  font-size: 0.9rem;
+  text-decoration: none;
+  color: inherit;
+  line-height: 1.35;
+  display: block;
+}
+
+.org-nav__link:hover,
+.org-nav__link:focus-visible {
+  text-decoration: underline;
+}
+
+.org-nav__link--current {
+  font-weight: 600;
+  opacity: 0.6;
 }

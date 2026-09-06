@@ -33,9 +33,13 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/dashboard/promotions", label: "Promotions", icon: "fa-solid fa-ranking-star", page: "promotions" },
       { href: "/dashboard/promotion-scores", label: "Promotion Scores", icon: "fa-solid fa-chart-column", page: "promotion-scores" },
       { href: "/dashboard/promotions/manage", label: "Promotion Test Builder", icon: "fa-solid fa-pen-to-square", page: "promotion-tests-admin" },
+      { href: "/dashboard/promotions/print", label: "Print Promotion Tests", icon: "fa-solid fa-print", page: "promotion-tests-admin" },
+      { href: "/dashboard/promotions/flight-evaluation", label: "Flight Evaluation Form", icon: "fa-solid fa-clipboard-user", page: "flight-evaluation" },
+      { href: "/dashboard/promotions/tracker", label: "Promotion Tracker", icon: "fa-solid fa-diagram-project", page: "promotion-tracker" },
       { href: "/dashboard/guides", label: "Guides", icon: "fa-solid fa-book-open", page: "guide-links" },
       { href: "/dashboard/cadet-guide", label: "Cadet Guide", icon: "fa-solid fa-graduation-cap", page: "cadet-guide" },
       { href: "/dashboard/events", label: "Event & Hours Tracker", icon: "fa-solid fa-clock", page: "events" },
+      { href: "/dashboard/event-sheets", label: "Event Sheets", icon: "fa-solid fa-file-lines", page: "event-sheets" },
       { href: "/dashboard/question-of-the-day", label: "Question of the Day", icon: "fa-solid fa-circle-question", page: "question-of-the-day" }
       // Gallery and Calendar were removed from this nav: they are public
       // pages, already reachable from the site header, and listing them
@@ -54,6 +58,7 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Unit Management",
     items: [
       { href: "/dashboard/roster", label: "Cadet Roster", icon: "fa-solid fa-users", page: "roster" },
+      { href: "/dashboard/cadets", label: "Cadet Profiles", icon: "fa-solid fa-address-card", page: "cadet-profiles" },
       { href: "/dashboard/cadet-scores", label: "Cadet Scores", icon: "fa-solid fa-chart-line", page: "cadet-scores" },
       { href: "/dashboard/personnel", label: "Personnel", icon: "fa-solid fa-id-card", page: "personnel" },
       { href: "/dashboard/inventory", label: "Inventory", icon: "fa-solid fa-boxes-stacked", page: "inventory" }

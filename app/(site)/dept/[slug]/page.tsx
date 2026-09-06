@@ -6,8 +6,9 @@ import Link from "next/link";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { canEditDepartment } from "@/lib/permissions";
-import { getDepartmentRole } from "@/lib/org";
+import { getDepartmentRole, groupDepartments, listDepartmentRoles } from "@/lib/org";
 import PageHeader from "../../PageHeader";
+import OrgSiblingNav from "../../OrgSiblingNav";
 import DeptContentEditor from "./DeptContentEditor";
 
 // Next 15: `params` is a Promise and must be awaited.
@@ -30,7 +31,7 @@ export default async function DepartmentPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const role = await getDepartmentRole(slug);
+  const [role, allDepartments] = await Promise.all([getDepartmentRole(slug), listDepartmentRoles()]);
   const session = await getServerSession(authOptions);
   const roleSlugs = session?.user.roles ?? [];
   const editable = canEditDepartment(roleSlugs, role.slug);
@@ -64,6 +65,18 @@ export default async function DepartmentPage({
 
       <div className="pub-section pub-section--tight">
         <div className="pub-wrap">
+          <OrgSiblingNav
+            groups={groupDepartments(allDepartments).map((g) => ({
+              label: g.label,
+              items: g.items.map((d) => ({ id: d.id, name: d.name, slug: d.slug }))
+            }))}
+            currentSlug={role.slug}
+            basePath="/dept"
+            indexHref="/dept"
+            indexLabel="All departments"
+            heading="Jump to another department"
+          />
+
           {editable && (
             <p className="pub-callout" style={{ marginTop: 0 }}>
               <i className="fa-solid fa-pen" aria-hidden="true" /> You&rsquo;re signed in as this

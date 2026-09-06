@@ -2772,12 +2772,32 @@ a {
   font-size: 1.1rem;
   margin: 0.5rem 0 1.5rem;
 }
+/* Print-hiding ONLY — no layout of its own.
+   .no-print used to also carry the toolbar layout (flex, 850px, centred,
+   right-aligned). That made it impossible to say "hide this when
+   printing" about anything that was not a toolbar: every
+   <section class="dash-card dash-card--full no-print"> on the flight
+   evaluation, event sheet, staff journal and staff evaluation pages was
+   being squashed to 850px and turned into a flex row. Toolbars now ask
+   for .print-toolbar; everything else just asks to be hidden. */
 .no-print {
+}
+
+.print-toolbar {
   margin: 1.25rem auto 0;
   max-width: 850px;
   display: flex;
   gap: 0.75rem;
   justify-content: flex-end;
+}
+
+/* A row of buttons that sits with the content it belongs to, rather than
+   in the centred print column. */
+.btn-row {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  align-items: center;
 }
 
 @media print {
@@ -2797,7 +2817,1051 @@ a {
     border-radius: 0;
     padding: 0.25in;
   }
-  .no-print {
+  .no-print,
+  .print-toolbar {
     display: none !important;
   }
+}
+
+/* =====================================================================
+   Promotion process, cadet profiles, and event sheets
+   ---------------------------------------------------------------------
+   Everything below rides the existing dashboard tokens rather than
+   introducing a second palette. The one new idea is the print layer:
+   several of these screens are the on-screen half of a piece of paper,
+   so their print rules live beside their screen rules instead of in the
+   single @media print block at the bottom of the file.
+   ===================================================================== */
+
+/* --- Printable test ------------------------------------------------ */
+
+.print-opts {
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  border-radius: 0.6rem;
+  padding: 0.75rem 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0;
+}
+
+.print-opts__legend {
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.7;
+  padding: 0 0.35rem;
+}
+
+.print-opts__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+
+.print-opts__warn {
+  opacity: 0.65;
+  font-size: 0.82rem;
+}
+
+.print-opts__warnbox {
+  margin: 1rem 0 0;
+  padding: 0.7rem 0.9rem;
+  border-radius: 0.5rem;
+  border: 1px solid rgba(228, 161, 27, 0.45);
+  background: rgba(228, 161, 27, 0.12);
+  font-size: 0.9rem;
+}
+
+.ptest {
+  max-width: 850px;
+  margin: 0 auto;
+}
+
+/* A section that must start on a fresh sheet of paper. On screen the
+   rule is just a visual divider; in print it is the page break. */
+.ptest--newpage {
+  margin-top: 2.5rem;
+  padding-top: 2rem;
+  border-top: 2px dashed rgba(128, 128, 128, 0.4);
+}
+
+.ptest__instructions {
+  font-size: 0.92rem;
+  line-height: 1.5;
+  margin: 1rem 0 1.5rem;
+  padding: 0.75rem 0.9rem;
+  border-left: 3px solid rgba(128, 128, 128, 0.4);
+}
+
+.ptest__cadet,
+.ptest__grader {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem 2rem;
+  margin: 1.25rem 0;
+  font-size: 0.85rem;
+}
+
+.ptest__cadet p,
+.ptest__grader p {
+  margin: 0;
+}
+
+.ptest__blank {
+  display: inline-block;
+  min-width: 9rem;
+  border-bottom: 1px solid currentColor;
+  height: 1.15rem;
+  vertical-align: bottom;
+}
+
+.ptest__blank--wide {
+  min-width: 18rem;
+}
+
+.ptest__list {
+  margin: 0;
+  padding-left: 1.5rem;
+}
+
+.ptest__q {
+  margin-bottom: 1.4rem;
+  /* Never split a question across two sheets: an option orphaned onto
+     the next page reads as a question with no stem. */
+  break-inside: avoid;
+}
+
+.ptest__qtext {
+  margin: 0 0 0.5rem;
+  line-height: 1.45;
+}
+
+.ptest__pts {
+  opacity: 0.6;
+  font-size: 0.82rem;
+  margin-left: 0.4rem;
+  white-space: nowrap;
+}
+
+.ptest__choices {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 0.5rem;
+}
+
+.ptest__choice {
+  margin: 0.2rem 0;
+  line-height: 1.4;
+}
+
+.ptest__choice-key {
+  display: inline-block;
+  min-width: 1.4rem;
+  font-weight: 600;
+}
+
+.ptest__lines {
+  margin-top: 0.5rem;
+}
+
+.ptest__line {
+  display: block;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.5);
+  height: 1.5rem;
+}
+
+.ptest__sheet {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.ptest__sheet th,
+.ptest__sheet td {
+  border: 1px solid rgba(128, 128, 128, 0.45);
+  padding: 0.35rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.ptest__sheet-num {
+  text-align: center;
+}
+
+.ptest__sheet-written {
+  opacity: 0.65;
+  font-style: italic;
+  font-size: 0.85rem;
+}
+
+.ptest__bubbles {
+  display: inline-flex;
+  gap: 0.6rem;
+}
+
+.ptest__bubble {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 0.78rem;
+}
+
+.ptest__answer {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.ptest__list--key .ptest__q {
+  margin-bottom: 0.9rem;
+}
+
+/* --- Flight evaluation --------------------------------------------- */
+
+.fe-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.fe-cadet {
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  border-radius: 0.6rem;
+  padding: 0.85rem 1rem;
+}
+
+.fe-cadet--ready {
+  border-color: rgba(90, 170, 120, 0.5);
+  background: rgba(90, 170, 120, 0.06);
+}
+
+.fe-cadet__head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  cursor: pointer;
+  font-size: 0.98rem;
+}
+
+.fe-cadet__name {
+  font-weight: 600;
+}
+
+.fe-cadet__meta {
+  opacity: 0.65;
+  font-size: 0.85rem;
+}
+
+.fe-cadet__body {
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid rgba(128, 128, 128, 0.2);
+}
+
+.fe-cadet__prompt {
+  font-size: 0.88rem;
+  opacity: 0.75;
+  margin: 0 0 0.75rem;
+}
+
+.fe-cadet__notready {
+  margin-top: 0.6rem;
+}
+
+.fe-reasons {
+  border: 0;
+  margin: 0 0 0.9rem;
+  padding: 0;
+}
+
+.fe-reasons__legend {
+  font-size: 0.72rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  opacity: 0.6;
+  padding: 0;
+  margin-bottom: 0.35rem;
+}
+
+.fe-reason {
+  display: flex;
+  gap: 0.55rem;
+  align-items: flex-start;
+  padding: 0.28rem 0;
+  cursor: pointer;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.fe-reason input {
+  margin-top: 0.25rem;
+  flex: none;
+}
+
+.fe-reason__lookfor {
+  display: block;
+  font-style: normal;
+  opacity: 0.6;
+  font-size: 0.82rem;
+  margin-top: 0.1rem;
+}
+
+.fe-records {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.fe-record {
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  border-radius: 0.6rem;
+  padding: 1rem 1.15rem;
+}
+
+.fe-record__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.fe-record__title {
+  margin: 0 0 0.15rem;
+  font-size: 1.02rem;
+}
+
+.fe-badge {
+  font-size: 0.75rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.fe-badge--draft {
+  border: 1px solid rgba(128, 128, 128, 0.5);
+  opacity: 0.75;
+}
+
+.fe-badge--sent {
+  border: 1px solid rgba(90, 170, 120, 0.6);
+  background: rgba(90, 170, 120, 0.14);
+}
+
+.fe-record__cadets {
+  list-style: none;
+  margin: 0.85rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.7rem;
+}
+
+.fe-record__reasons {
+  margin: 0.3rem 0 0;
+  padding-left: 1.15rem;
+  font-size: 0.86rem;
+  opacity: 0.8;
+}
+
+.fe-record__note {
+  margin: 0.35rem 0 0;
+  font-size: 0.88rem;
+  opacity: 0.85;
+  line-height: 1.45;
+}
+
+.fe-blank__h2 {
+  font-size: 1rem;
+  margin: 1.5rem 0 0.5rem;
+}
+
+.fe-blank__group {
+  break-inside: avoid;
+  margin-bottom: 0.6rem;
+}
+
+.fe-blank__grouph {
+  font-size: 0.82rem;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  margin: 0.5rem 0 0.25rem;
+}
+
+.fe-blank__list {
+  margin: 0;
+  padding-left: 1.3rem;
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.fe-blank__list li {
+  margin-bottom: 0.2rem;
+}
+
+.fe-blank__table {
+  margin-top: 1rem;
+}
+
+.fe-blank__row td {
+  height: 2.1rem;
+}
+
+/* --- Promotion tracker ---------------------------------------------- */
+
+.trk-tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.trk-tab {
+  background: none;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  border-radius: 999px;
+  padding: 0.4rem 1rem;
+  font: inherit;
+  font-size: 0.9rem;
+  color: inherit;
+  cursor: pointer;
+}
+
+.trk-tab--active {
+  border-color: currentColor;
+  background: rgba(128, 128, 128, 0.14);
+  font-weight: 600;
+}
+
+.trk-queue {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.85rem;
+}
+
+.trk-queue__item {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  border-radius: 0.55rem;
+  padding: 0.8rem 1rem;
+}
+
+.trk-queue__actions {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
+/* Four stage columns that fall to a single column on narrow screens
+   rather than scrolling sideways — this board is read on phones during
+   staff meetings. */
+.trk-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 1rem;
+  margin: 1.5rem 0;
+}
+
+.trk-col {
+  border: 1px solid rgba(128, 128, 128, 0.22);
+  border-radius: 0.7rem;
+  padding: 0.85rem;
+  min-width: 0;
+}
+
+.trk-col__head {
+  position: relative;
+  padding-bottom: 0.6rem;
+  margin-bottom: 0.75rem;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.22);
+}
+
+.trk-col__step {
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
+
+.trk-col__title {
+  margin: 0.1rem 0 0.15rem;
+  font-size: 1rem;
+}
+
+.trk-col__owner {
+  margin: 0;
+  font-size: 0.8rem;
+  opacity: 0.65;
+}
+
+.trk-col__count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  font-size: 0.82rem;
+  min-width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 999px;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.trk-col__empty {
+  font-size: 0.85rem;
+  opacity: 0.5;
+  margin: 0;
+}
+
+.trk-case {
+  border: 1px solid rgba(128, 128, 128, 0.28);
+  border-radius: 0.55rem;
+  padding: 0.7rem 0.8rem;
+  margin-bottom: 0.7rem;
+}
+
+.trk-case__name {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.trk-case__meta {
+  margin: 0.15rem 0 0.5rem;
+  font-size: 0.8rem;
+  opacity: 0.7;
+}
+
+.trk-case__score {
+  margin: 0 0 0.5rem;
+  font-size: 0.88rem;
+}
+
+.trk-case__details {
+  margin: 0.5rem 0;
+  font-size: 0.85rem;
+}
+
+.trk-case__details summary {
+  cursor: pointer;
+  opacity: 0.75;
+}
+
+.trk-case__actions {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.trk-case__scorerow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.trk-case__decide {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.trk-case__hint {
+  margin: 0;
+  font-size: 0.8rem;
+  opacity: 0.65;
+  line-height: 1.4;
+}
+
+.trk-pill {
+  display: inline-block;
+  font-size: 0.72rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid rgba(128, 128, 128, 0.45);
+  white-space: nowrap;
+}
+
+.trk-pill--approved {
+  border-color: rgba(90, 170, 120, 0.7);
+  background: rgba(90, 170, 120, 0.16);
+}
+
+.trk-pill--denied {
+  border-color: rgba(200, 90, 90, 0.7);
+  background: rgba(200, 90, 90, 0.14);
+}
+
+.trk-history {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.trk-hist__name {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+/* --- Cadet profiles -------------------------------------------------- */
+
+.cd-filters {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.cd-filters__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.9rem;
+  padding-bottom: 0.55rem;
+  cursor: pointer;
+}
+
+.cd-row--inactive {
+  opacity: 0.55;
+}
+
+.cp-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.75rem;
+  margin: 1.25rem 0 1.5rem;
+}
+
+.cp-stat {
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  border-radius: 0.6rem;
+  padding: 0.85rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.cp-stat__n {
+  font-size: 1.6rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.cp-stat__label {
+  font-size: 0.78rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  opacity: 0.65;
+}
+
+.cp-stat__sub {
+  font-size: 0.78rem;
+  opacity: 0.55;
+}
+
+.cp-dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.9rem;
+  margin: 0;
+}
+
+.cp-dl dt {
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.6;
+  margin-bottom: 0.15rem;
+}
+
+.cp-dl dd {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.cp-evals {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.9rem;
+}
+
+.cp-eval {
+  border-left: 3px solid rgba(128, 128, 128, 0.3);
+  padding-left: 0.9rem;
+}
+
+.cp-eval__head {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.cp-commentbox {
+  margin-bottom: 1.25rem;
+}
+
+.cp-comments {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+}
+
+.cp-comment {
+  border: 1px solid rgba(128, 128, 128, 0.22);
+  border-radius: 0.55rem;
+  padding: 0.75rem 0.9rem;
+}
+
+.cp-comment__meta {
+  margin: 0 0 0.35rem;
+  font-size: 0.8rem;
+  opacity: 0.7;
+}
+
+.cp-comment__body {
+  margin: 0;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.cp-comment__actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.55rem;
+}
+
+/* --- Event sheets ---------------------------------------------------- */
+
+.es-group {
+  border: 1px solid rgba(128, 128, 128, 0.22);
+  border-radius: 0.6rem;
+  padding: 1rem 1.1rem;
+  margin: 0 0 1rem;
+}
+
+.es-group__legend {
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.7;
+  padding: 0 0.35rem;
+}
+
+.es-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem;
+}
+
+.es-row--3 {
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+}
+
+.es-timeline {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.es-timeline th {
+  text-align: left;
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.65;
+  padding: 0 0.3rem 0.3rem;
+}
+
+.es-timeline td {
+  padding: 0.15rem 0.3rem;
+  vertical-align: middle;
+}
+
+.es-sheet {
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  border-radius: 0.7rem;
+  padding: 1.25rem 1.4rem;
+  margin-bottom: 1.5rem;
+  max-width: 850px;
+}
+
+.es-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.85rem;
+  margin: 0 0 1.25rem;
+}
+
+.es-facts dt {
+  font-size: 0.72rem;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  opacity: 0.6;
+  margin-bottom: 0.1rem;
+}
+
+.es-facts dd {
+  margin: 0;
+  font-size: 0.93rem;
+}
+
+.es-block {
+  margin: 0 0 1rem;
+  break-inside: avoid;
+}
+
+.es-block__label {
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.65;
+  margin: 0 0 0.25rem;
+}
+
+.es-block__body {
+  margin: 0;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+/* --- Print rules for the new sheets ---------------------------------- */
+
+@media print {
+  .ptest--newpage {
+    break-before: page;
+    border-top: 0;
+    margin-top: 0;
+    padding-top: 0;
+  }
+
+  /* Backgrounds and rounded frames are screen affordances; on paper they
+     waste toner and read as smudges. */
+  .es-sheet,
+  .fe-record,
+  .fe-cadet,
+  .trk-case {
+    border: 0;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  .ptest__sheet th,
+  .ptest__sheet td,
+  .ptest__blank,
+  .ptest__line,
+  .ptest__bubble {
+    border-color: #000;
+  }
+}
+
+/* --- Multi-page printing ---------------------------------------------
+   The original print rule pulls .print-sheet out of flow with
+   position:absolute so the hidden dashboard chrome above it does not
+   push it down the page. That works for a one-page form and quietly
+   fails for anything longer: an out-of-flow box cannot paginate, so a
+   100-question test prints its first page and drops the rest.
+
+   Sheets that can run long opt into .print-flow instead. Rather than
+   lifting the sheet out of flow, this removes the chrome from flow
+   entirely (display:none, not visibility:hidden) so the sheet starts at
+   the top of page one on its own and the printer paginates it normally.
+
+   Scoped through :has() so it only applies on pages that actually carry
+   a .print-flow sheet. A browser without :has() ignores the whole block
+   and falls back to the existing single-page behaviour, which is the
+   right way round to fail. */
+
+@media print {
+  html:has(.print-flow) .dash-sidebar,
+  html:has(.print-flow) .dash-backdrop,
+  html:has(.print-flow) .dash-header {
+    display: none !important;
+  }
+
+  html:has(.print-flow) .dash-shell,
+  html:has(.print-flow) .dash-main,
+  html:has(.print-flow) .dash-content,
+  html:has(.print-flow) .dash-page {
+    display: block;
+    margin: 0;
+    padding: 0;
+    height: auto;
+    min-height: 0;
+    max-width: none;
+    overflow: visible;
+  }
+
+  html:has(.print-flow) .print-sheet {
+    position: static;
+    padding: 0;
+  }
+
+  /* With the chrome gone, everything left in the content column is
+     either the sheet or something already marked .no-print, so the
+     visibility dance is no longer doing any work — and leaving it on
+     would hide the sheet's own pseudo-elements in some engines. */
+  html:has(.print-flow) body * {
+    visibility: visible;
+  }
+
+  html:has(.print-flow) .no-print,
+  html:has(.print-flow) .print-toolbar {
+    display: none !important;
+  }
+
+  /* Only the sheet being printed. Every other .print-flow block on the
+     page is a sibling record the user did not ask for. */
+  html:has(.print-flow) .es-sheet:not(.print-flow),
+  html:has(.print-flow) .fe-record:not(.print-flow) {
+    display: none !important;
+  }
+}
+
+/* =====================================================================
+   Promotion process navigation and filters
+   ---------------------------------------------------------------------
+   The four steps of the promotion process live on four different pages.
+   These make the order visible on each of them, and give the two busiest
+   pages a way to narrow a long list instead of scrolling it.
+===================================================================== */
+
+.pnav {
+  margin: 0 0 1.5rem;
+}
+
+.pnav__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.pnav__item {
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+
+.pnav__link {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  height: 100%;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  border-radius: 0.55rem;
+  text-decoration: none;
+  color: inherit;
+}
+
+a.pnav__link:hover {
+  border-color: rgba(139, 92, 200, 0.55);
+  background: rgba(139, 92, 200, 0.08);
+}
+
+.pnav__item--here .pnav__link {
+  border-color: rgba(139, 92, 200, 0.75);
+  background: rgba(139, 92, 200, 0.14);
+}
+
+.pnav__step {
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
+
+.pnav__label {
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.pnav__owner {
+  font-size: 0.76rem;
+  opacity: 0.65;
+}
+
+/* --- Filter bars ----------------------------------------------------- */
+
+.trk-filters,
+.fe-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+  margin: 0 0 1.25rem;
+}
+
+.trk-filters__search,
+.fe-filters__search {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.trk-filters__count {
+  margin: 0 0 0.55rem;
+  font-size: 0.82rem;
+  opacity: 0.7;
+}
+
+.fe-filters__toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.88rem;
+  padding-bottom: 0.55rem;
+  cursor: pointer;
+}
+
+/* One step in focus reads as a single column instead of one narrow
+   column with three empty ones beside it. */
+.trk-board--single {
+  grid-template-columns: minmax(0, 32rem);
+}
+
+/* Where a case's score came from, when the cadet tested in the portal. */
+.trk-case__linked {
+  margin: 0 0 0.5rem;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  padding: 0.4rem 0.55rem;
+  border-radius: 0.4rem;
+  border: 1px solid rgba(139, 92, 200, 0.35);
+  background: rgba(139, 92, 200, 0.09);
+}
+
+/* .form-label is a space-between row everywhere else, which is right for
+   a form but cramped in a filter bar — the caption and the control end
+   up shoulder to shoulder at different widths per filter. Stacked, the
+   controls line up along the bottom of the row. */
+.trk-filters .form-label,
+.fe-filters .form-label {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0.3rem;
+  margin-bottom: 0;
+}
+
+.trk-filters .form-input,
+.fe-filters .form-input {
+  min-width: 9rem;
 }

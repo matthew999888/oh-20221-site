@@ -28,6 +28,7 @@ const departmentRoles: string[] = [
   "Executive Officer",
   "Superintendent",
   "1st Sergeant",
+  "Flight Commander",
   "Inspector General",
   "Stan Eval Officer",
   "Director of Operations",

@@ -55,6 +55,9 @@ model User {
   staffJournalEntries   StaffJournalEntry[]
   staffEvaluations      StaffEvaluation[]
   dailyQuestionAnswers  DailyQuestionAnswer[]
+  flightEvaluations     FlightEvaluation[]    @relation("FlightEvaluationAuthor")
+  cadetComments         CadetComment[]        @relation("CadetCommentAuthor")
+  eventSheets           EventSheet[]          @relation("EventSheetAuthor")
 
   @@index([status])
 }
@@ -224,6 +227,9 @@ model RosterEntry {
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   eventAttendance EventAttendance[]
+  flightEvaluations FlightEvaluationCadet[]
+  promotionCases    PromotionCase[]
+  comments          CadetComment[]
 
   @@index([active])
   @@index([active, directoryOptOut])
@@ -270,6 +276,7 @@ model Event {
   updatedAt   DateTime  @updatedAt
 
   attendees EventAttendance[]
+  sheet     EventSheet?
 
   @@index([type])
   @@index([date])
@@ -591,6 +598,7 @@ model PromotionTestAttempt {
 
   user      User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
   responses PromotionTestResponse[]
+  promotionCase PromotionCase?
 
   @@index([userId, rank])
   @@index([submittedAt])
@@ -637,4 +645,219 @@ model StaffEvaluation {
 
   @@index([evaluatorId])
   @@index([createdAt])
+}
+
+// ---------------------------------------------------------------------
+// Promotions — the four-step process
+// ---------------------------------------------------------------------
+//
+// The unit handbook defines promotion as a four-step chain of custody,
+// and each step below is a distinct stage rather than a boolean, because
+// "where is this cadet stuck?" is the question the Personnel Officer
+// actually asks. The stages map 1:1 to the handbook:
+//
+//   1. flight_evaluation     — the flight commander marks the cadet
+//                              ready on a Flight Evaluation Form.
+//   2. testing               — Personnel has emailed the flight
+//                              commander to administer the test; it is
+//                              out with the cadet.
+//   3. grading               — the test is with the department whose
+//                              responsibility is closest to its content.
+//   4. superintendent_review — Personnel has forwarded the finished
+//                              packet to the Superintendent for
+//                              signature.
+//
+// `approved` / `denied` are terminal. A denied case is never edited back
+// into a new attempt: Personnel opens a NEW PromotionCase with an
+// incremented attemptNumber, so the ranking history keeps every try on
+// the record.
+
+enum PromotionStage {
+  flight_evaluation
+  testing
+  grading
+  superintendent_review
+  approved
+  denied
+}
+
+// Step 1. One form per flight per evaluation cycle. The flight commander
+// fills it out (with the flight instructor's help where needed) and it
+// then travels to Personnel — `sentToPersonnelAt` is that handoff, and a
+// null value means the form is still a draft the commander can revise.
+model FlightEvaluation {
+  id            String    @id @default(cuid())
+  flight        String
+  evaluatedOn   DateTime
+  submittedById String?
+
+  // Free-text space for the flight instructor (SASI/ASI) to endorse or
+  // qualify the commander's picks. Named for who writes in it, not for
+  // where it prints.
+  instructorNote    String?
+  sentToPersonnelAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  submittedBy User?                   @relation("FlightEvaluationAuthor", fields: [submittedById], references: [id], onDelete: SetNull)
+  cadets      FlightEvaluationCadet[]
+
+  @@index([flight, evaluatedOn])
+  @@index([sentToPersonnelAt])
+}
+
+// One row per cadet considered on a flight evaluation — including the
+// ones marked NOT ready. Recording the whole flight rather than only the
+// promotable cadets is what makes the process auditable: "my commander
+// never put me up" is answerable from the record.
+model FlightEvaluationCadet {
+  id                 String  @id @default(cuid())
+  flightEvaluationId String
+  rosterEntryId      String
+  readyForPromotion  Boolean @default(false)
+
+  // Ids from PROMOTION_REASONS in lib/promotion-reasons.ts — the same
+  // "examples of what to look for" list printed on the paper form.
+  // Stored as ids, not prose, so reasoning is comparable across cadets
+  // and flights, which is the entire point of an unbiased process.
+  reasons Json    @default("[]")
+  note    String?
+
+  flightEvaluation FlightEvaluation @relation(fields: [flightEvaluationId], references: [id], onDelete: Cascade)
+  rosterEntry      RosterEntry      @relation(fields: [rosterEntryId], references: [id], onDelete: Cascade)
+  promotionCase    PromotionCase?
+
+  @@unique([flightEvaluationId, rosterEntryId])
+  @@index([rosterEntryId])
+}
+
+// Steps 2-4, plus the ranking history the Personnel Officer maintains.
+// One row = one cadet's one attempt at one rank. Attempt counting falls
+// out of the row count for (rosterEntry, targetRank), so no counter has
+// to be kept in sync by hand.
+model PromotionCase {
+  id            String @id @default(cuid())
+  rosterEntryId String
+  fromRank      Int?
+  targetRank    Int
+  attemptNumber Int    @default(1)
+
+  stage PromotionStage @default(flight_evaluation)
+
+  // Step 1 link. Optional: Personnel can open a case directly for a
+  // cadet whose paperwork came in off-cycle.
+  flightEvaluationCadetId String? @unique
+
+  // Step 2 — Personnel notifies the flight commander to test the cadet.
+  testOrderedAt   DateTime?
+  testOrderedById String?
+
+  // Step 3 — the grading department reports the score back to Personnel.
+  // `score` / `totalPoints` are entered by hand because these are PAPER
+  // tests. An online attempt lives in PromotionTestAttempt instead, and
+  // `onlineAttemptId` links the two when the cadet tested in the portal.
+  testTakenOn     DateTime?
+  score           Int?
+  totalPoints     Int?
+  gradingDept     String? // Role slug of the department that graded it
+  gradedById      String?
+  gradedAt        DateTime?
+  onlineAttemptId String?   @unique
+
+  // Step 4 — Superintendent review and signature.
+  submittedToSuptAt DateTime?
+  decidedById       String?
+  decidedAt         DateTime?
+
+  // Typed name standing in for the Superintendent's signature. Not a
+  // cryptographic signature and not presented as one; `decidedById` is
+  // the accountable identity.
+  signatureName String?
+  decisionNote  String?
+
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  rosterEntry           RosterEntry            @relation(fields: [rosterEntryId], references: [id], onDelete: Cascade)
+  flightEvaluationCadet FlightEvaluationCadet? @relation(fields: [flightEvaluationCadetId], references: [id], onDelete: SetNull)
+  onlineAttempt         PromotionTestAttempt?  @relation(fields: [onlineAttemptId], references: [id], onDelete: SetNull)
+
+  @@index([rosterEntryId, targetRank])
+  @@index([stage])
+  @@index([updatedAt])
+}
+
+// Instructor and staff comments on a cadet, shown on the cadet profile.
+// Staff-only and never surfaced to the cadet: this is the candid record
+// that makes a promotion decision defensible, and a comment the writer
+// knows the subject will read is a different, less useful comment.
+model CadetComment {
+  id            String   @id @default(cuid())
+  rosterEntryId String
+  authorId      String?
+  body          String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  rosterEntry RosterEntry @relation(fields: [rosterEntryId], references: [id], onDelete: Cascade)
+  author      User?       @relation("CadetCommentAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([rosterEntryId, createdAt])
+}
+
+// ---------------------------------------------------------------------
+// Event sheet
+// ---------------------------------------------------------------------
+
+// The online version of the unit's paper event sheet. Kept separate from
+// `Event` (the hours/attendance tracker) because the two answer
+// different questions at different times: the sheet is the PLAN, written
+// before an event and signed off; Event is the RECORD of who actually
+// showed up. `eventId` optionally ties a sheet to the tracker row it
+// later produced.
+model EventSheet {
+  id      String  @id @default(cuid())
+  eventId String? @unique
+
+  title     String
+  eventDate DateTime
+  startTime String? // "18:00" — a wall-clock label, not an instant
+  endTime   String?
+  location  String?
+  uniform   String?
+
+  oic   String? // Officer in charge
+  ncoic String?
+
+  purpose           String?
+  personnelRequired String?
+  equipment         String?
+  transportation    String?
+
+  // Ordered [{ time, activity, responsible }] rows for the sequence of
+  // events. JSON rather than a child table because the rows are only
+  // ever read and written as one whole sheet.
+  timeline Json @default("[]")
+
+  safety String?
+  budget String?
+
+  pocName  String?
+  pocPhone String?
+  pocEmail String?
+
+  preparedById String?
+  preparedOn   DateTime?
+  approvedBy   String?
+  approvedOn   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  preparedBy User?  @relation("EventSheetAuthor", fields: [preparedById], references: [id], onDelete: SetNull)
+  event      Event? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+
+  @@index([eventDate])
 }
