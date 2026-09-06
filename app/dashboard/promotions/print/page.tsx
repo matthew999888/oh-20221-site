@@ -4,7 +4,7 @@ import Link from "next/link";
 import { requirePagePermission } from "@/lib/permissions-server";
 import { canEdit } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
-import { RANK_NAMES, RANK_ORDER } from "@/lib/promotion-ranks";
+import { RANK_NAMES, TESTABLE_RANKS } from "@/lib/promotion-ranks";
 
 /**
  * Index for the printable promotion tests. Gated at "view" on
@@ -39,7 +39,7 @@ export default async function PrintPromotionTestsIndex() {
       </p>
 
       <div className="dash-grid">
-        {RANK_ORDER.map((rank) => {
+        {TESTABLE_RANKS.map((rank) => {
           const info = RANK_NAMES[rank];
           const stats = byRank.get(rank);
           const empty = !stats || stats.questions === 0;

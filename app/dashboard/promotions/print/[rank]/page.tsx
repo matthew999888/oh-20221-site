@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { requirePagePermission } from "@/lib/permissions-server";
 import { canEdit } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
-import { RANK_NAMES, isValidRank } from "@/lib/promotion-ranks";
+import { RANK_NAMES, isTestableRank } from "@/lib/promotion-ranks";
 import PrintableTest, { type PrintableQuestion } from "./PrintableTest";
 
 /**
@@ -25,7 +25,7 @@ export default async function PrintPromotionTestPage({
 }) {
   const { rank: rankParam } = await params;
   const rank = parseInt(rankParam, 10);
-  if (!isValidRank(rank)) notFound();
+  if (!isTestableRank(rank)) notFound();
 
   const session = await requirePagePermission("promotion-tests-admin", "view");
   const canSeeAnswerKey = canEdit(session.user.roles, "promotion-tests-admin");

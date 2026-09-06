@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { requirePagePermission } from "@/lib/permissions-server";
 import { prisma } from "@/lib/prisma";
-import { RANK_NAMES } from "@/lib/promotion-ranks";
+import { RANK_NAMES, TESTABLE_RANKS } from "@/lib/promotion-ranks";
 import TestBuilder, { type BuilderQuestion } from "./TestBuilder";
 
 export default async function PromotionTestManagePage({
@@ -17,9 +17,8 @@ export default async function PromotionTestManagePage({
   await requirePagePermission("promotion-tests-admin", "edit");
 
   const { rank: rankParam } = await searchParams;
-  const ranks = Object.keys(RANK_NAMES)
-    .map(Number)
-    .sort((a, b) => a - b);
+  // Entry rank excluded: there is no C/AB test to build questions for.
+  const ranks = [...TESTABLE_RANKS].sort((a, b) => a - b);
   const rank = ranks.includes(Number(rankParam)) ? Number(rankParam) : ranks[0];
 
   const questions = await prisma.promotionTestQuestion.findMany({

@@ -3,7 +3,7 @@
 import { requirePagePermission } from "@/lib/permissions-server";
 import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity-log";
-import { isValidRank } from "@/lib/promotion-ranks";
+import { isTestableRank } from "@/lib/promotion-ranks";
 import { linkAttemptToOpenCase } from "@/lib/promotion-link";
 import { revalidatePath } from "next/cache";
 
@@ -25,8 +25,8 @@ export type SubmitTestResult =
  * re-checked here even though the page also hides the form client-side.
  */
 export async function submitPromotionTest(rank: number, answers: Record<string, string>): Promise<SubmitTestResult> {
-  if (!isValidRank(rank)) {
-    return { ok: false, message: "Invalid rank." };
+  if (!isTestableRank(rank)) {
+    return { ok: false, message: "There is no promotion test for that rank." };
   }
 
   const session = await requirePagePermission("promotions", "view");

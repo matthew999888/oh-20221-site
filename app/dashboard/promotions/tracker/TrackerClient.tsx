@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { PromotionStage } from "@prisma/client";
-import { RANK_NAMES, RANK_ORDER } from "@/lib/promotion-ranks";
+import { RANK_NAMES, TESTABLE_RANKS } from "@/lib/promotion-ranks";
 import { ACTIVE_STAGES, GRADING_DEPARTMENTS, STAGE_INFO, gradingDeptName, scorePercent } from "@/lib/promotion-process";
 import { getPromotionReason } from "@/lib/promotion-reasons";
 import {
@@ -377,7 +377,7 @@ function QueueSection({
                       }
                     >
                       <option value="">Select rank…</option>
-                      {RANK_ORDER.map((r) => (
+                      {TESTABLE_RANKS.map((r) => (
                         <option value={r} key={r}>
                           {RANK_NAMES[r].payGrade} — {RANK_NAMES[r].name}
                         </option>
@@ -608,7 +608,7 @@ function ManualOpen({
             onChange={(e) => setTargetRank(e.target.value ? Number(e.target.value) : "")}
           >
             <option value="">Select rank…</option>
-            {RANK_ORDER.map((r) => (
+            {TESTABLE_RANKS.map((r) => (
               <option value={r} key={r}>
                 {RANK_NAMES[r].payGrade} — {RANK_NAMES[r].name}
               </option>

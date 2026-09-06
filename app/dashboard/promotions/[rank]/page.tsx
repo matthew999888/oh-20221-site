@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 import { notFound } from "next/navigation";
 import { requirePagePermission } from "@/lib/permissions-server";
 import { prisma } from "@/lib/prisma";
-import { RANK_NAMES, isValidRank } from "@/lib/promotion-ranks";
+import { RANK_NAMES, isTestableRank } from "@/lib/promotion-ranks";
 import PromotionTestClient from "./PromotionTestClient";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -16,7 +16,8 @@ export default async function PromotionRankTestPage({
 }) {
   const { rank: rankParam } = await params;
   const rank = parseInt(rankParam, 10);
-  if (!isValidRank(rank)) notFound();
+  // Includes the entry rank: there is no C/AB test to open.
+  if (!isTestableRank(rank)) notFound();
 
   const session = await requirePagePermission("promotions", "view");
   const info = RANK_NAMES[rank];

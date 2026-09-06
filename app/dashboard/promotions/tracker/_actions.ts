@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { assertPagePermission, PermissionError } from "@/lib/permissions-server";
 import { logActivity } from "@/lib/activity-log";
-import { isValidRank } from "@/lib/promotion-ranks";
+import { isTestableRank } from "@/lib/promotion-ranks";
 import { linkAttemptToOpenCase } from "@/lib/promotion-link";
 
 /**
@@ -55,7 +55,7 @@ export type OpenCaseInput = {
 export async function openPromotionCase(input: OpenCaseInput) {
   const session = await assertPagePermission("promotion-tracker", "edit");
 
-  if (!isValidRank(input.targetRank)) throw new Error("That is not a valid rank to test for.");
+  if (!isTestableRank(input.targetRank)) throw new Error("That is not a valid rank to test for.");
 
   const [priorAttempts, alreadyLinked] = await Promise.all([
     prisma.promotionCase.count({
@@ -234,6 +234,10 @@ export async function openCaseFromAttempt(attemptId: string) {
 
   if (!attempt) throw new Error("That test attempt no longer exists.");
   if (attempt.promotionCase) throw new Error("That attempt is already attached to a case.");
+  // Historical C/AB attempts predate the entry rank being untestable.
+  if (!isTestableRank(attempt.rank)) {
+    throw new Error("Airman Basic is awarded for joining the program, so there is no case to open for it.");
+  }
 
   const rosterEntryId = attempt.user.rosterEntry?.id;
   if (!rosterEntryId) {
