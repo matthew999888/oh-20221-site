@@ -55,6 +55,10 @@ model User {
   staffJournalEntries   StaffJournalEntry[]
   staffEvaluations      StaffEvaluation[]
   dailyQuestionAnswers  DailyQuestionAnswer[]
+  flightEvaluations     FlightEvaluation[]    @relation("FlightEvaluationAuthor")
+  cadetComments         CadetComment[]        @relation("CadetCommentAuthor")
+  eventSheets           EventSheet[]          @relation("EventSheetAuthor")
+  financeRequests       FinanceRequest[]      @relation("FinanceRequestRequester")
 
   @@index([status])
 }
@@ -224,6 +228,9 @@ model RosterEntry {
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   eventAttendance EventAttendance[]
+  flightEvaluations FlightEvaluationCadet[]
+  promotionCases    PromotionCase[]
+  comments          CadetComment[]
 
   @@index([active])
   @@index([active, directoryOptOut])
@@ -238,9 +245,20 @@ model OpsOrderStatus {
   uniformOfTheDay String?
   ptDay           String?
   ptDetails       String?
+  // The three honorCode* columns are the ORIGINAL single-recitation
+  // fields. They are kept, and kept in sync with the first entry of
+  // `memoryWork`, so a rollback to the previous deploy still finds the
+  // honor code where it expects it.
   honorCode       String?
   honorCodeTitle  String?
   honorCodeLead   String?
+  // Every recitation the unit drills, as an ordered array of
+  // { id, title, lead, body } — see lib/memory-work.ts. A JSON column
+  // rather than a table because it is a short hand-maintained list, read
+  // and written whole, by exactly one page. Null on rows written before
+  // this column existed; normalizeMemoryWork() falls back to the
+  // honorCode* fields above so nothing a unit typed is lost.
+  memoryWork      Json?
   updatedBy       String?
   updatedAt       DateTime @updatedAt
 }
@@ -270,6 +288,7 @@ model Event {
   updatedAt   DateTime  @updatedAt
 
   attendees EventAttendance[]
+  sheet     EventSheet?
 
   @@index([type])
   @@index([date])
@@ -298,8 +317,23 @@ model EventAttendance {
 // (Logistics/Supply's day-to-day workflow); `assignedTo` records who an
 // item is currently checked out to (free text — a cadet name, flight, or
 // RosterEntry id).
+//
+// `serial` is the unit's asset tag — the number printed on the QR label
+// stuck to the physical item, and the thing the in-app scanner looks up.
+// It is REQUIRED and UNIQUE: every row gets one at creation, either
+// drawn from the `inventory_serial_seq` Postgres sequence or typed in by
+// hand when supply wants a specific number (an inherited AFJROTC tag, a
+// manufacturer serial, a rifle number). `serialAssigned` records which
+// of those two it was, so a hand-assigned number is never mistaken for
+// one this app handed out. See lib/serial.ts for the format.
+//
+// `sku` is unchanged and still means what it did — a *model* identifier
+// shared by every copy of an item ("beret, 7 1/4"). `serial` identifies
+// one physical copy. Both can be set on the same row.
 model InventoryItem {
   id              String    @id @default(cuid())
+  serial          String    @unique
+  serialAssigned  Boolean   @default(false) // true = hand-assigned, false = from the sequence
   name            String
   category        String?
   sku             String?
@@ -591,6 +625,7 @@ model PromotionTestAttempt {
 
   user      User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
   responses PromotionTestResponse[]
+  promotionCase PromotionCase?
 
   @@index([userId, rank])
   @@index([submittedAt])
@@ -637,4 +672,259 @@ model StaffEvaluation {
 
   @@index([evaluatorId])
   @@index([createdAt])
+}
+
+// FinanceRequest = the purchase request a cadet sends to the Finance
+// Officer: what they want to buy, how many, roughly what it costs, and
+// what it is for.
+//
+// `cadetName` is stored as free text even though `requesterId` already
+// points at a User. The two are not the same fact — the account is who
+// submitted it, the name is who the request is FOR, and a department
+// head submitting on behalf of a cadet is normal. It is prefilled from
+// the account and left editable for exactly that case.
+//
+// `department` is a snapshot of the requesting department's name, not a
+// foreign key to Role. A role can be renamed or a cadet can move
+// departments, and neither should silently rewrite what a submitted
+// request said at the time it was made.
+//
+// MONEY IS STORED AS INTEGER CENTS, never a float: 7 × $19.99 in
+// floating point is $139.92999999999998. Cents are exact, and the only
+// cost is formatting at the edges. See lib/money.ts.
+//
+// Nullable: `department` and `costPerItemCents`. The unit's form marks
+// only item, quantity and intended use as required — a cadet who does
+// not yet know the price should still be able to file the request and
+// let Finance price it.
+model FinanceRequest {
+  id               String   @id @default(cuid())
+  requesterId      String
+  cadetName        String
+  department       String?
+  item             String
+  quantity         Int
+  costPerItemCents Int?
+  intendedUse      String
+  createdAt        DateTime @default(now())
+
+  requester User @relation("FinanceRequestRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+
+  @@index([requesterId])
+  @@index([createdAt])
+}
+
+// ---------------------------------------------------------------------
+// Promotions — the four-step process
+// ---------------------------------------------------------------------
+//
+// The unit handbook defines promotion as a four-step chain of custody,
+// and each step below is a distinct stage rather than a boolean, because
+// "where is this cadet stuck?" is the question the Personnel Officer
+// actually asks. The stages map 1:1 to the handbook:
+//
+//   1. flight_evaluation     — the flight commander marks the cadet
+//                              ready on a Flight Evaluation Form.
+//   2. testing               — Personnel has emailed the flight
+//                              commander to administer the test; it is
+//                              out with the cadet.
+//   3. grading               — the test is with the department whose
+//                              responsibility is closest to its content.
+//   4. superintendent_review — Personnel has forwarded the finished
+//                              packet to the Superintendent for
+//                              signature.
+//
+// `approved` / `denied` are terminal. A denied case is never edited back
+// into a new attempt: Personnel opens a NEW PromotionCase with an
+// incremented attemptNumber, so the ranking history keeps every try on
+// the record.
+
+enum PromotionStage {
+  flight_evaluation
+  testing
+  grading
+  superintendent_review
+  approved
+  denied
+}
+
+// Step 1. One form per flight per evaluation cycle. The flight commander
+// fills it out (with the flight instructor's help where needed) and it
+// then travels to Personnel — `sentToPersonnelAt` is that handoff, and a
+// null value means the form is still a draft the commander can revise.
+model FlightEvaluation {
+  id            String    @id @default(cuid())
+  flight        String
+  evaluatedOn   DateTime
+  submittedById String?
+
+  // Free-text space for the flight instructor (SASI/ASI) to endorse or
+  // qualify the commander's picks. Named for who writes in it, not for
+  // where it prints.
+  instructorNote    String?
+  sentToPersonnelAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  submittedBy User?                   @relation("FlightEvaluationAuthor", fields: [submittedById], references: [id], onDelete: SetNull)
+  cadets      FlightEvaluationCadet[]
+
+  @@index([flight, evaluatedOn])
+  @@index([sentToPersonnelAt])
+}
+
+// One row per cadet considered on a flight evaluation — including the
+// ones marked NOT ready. Recording the whole flight rather than only the
+// promotable cadets is what makes the process auditable: "my commander
+// never put me up" is answerable from the record.
+model FlightEvaluationCadet {
+  id                 String  @id @default(cuid())
+  flightEvaluationId String
+  rosterEntryId      String
+  readyForPromotion  Boolean @default(false)
+
+  // Ids from PROMOTION_REASONS in lib/promotion-reasons.ts — the same
+  // "examples of what to look for" list printed on the paper form.
+  // Stored as ids, not prose, so reasoning is comparable across cadets
+  // and flights, which is the entire point of an unbiased process.
+  reasons Json    @default("[]")
+  note    String?
+
+  flightEvaluation FlightEvaluation @relation(fields: [flightEvaluationId], references: [id], onDelete: Cascade)
+  rosterEntry      RosterEntry      @relation(fields: [rosterEntryId], references: [id], onDelete: Cascade)
+  promotionCase    PromotionCase?
+
+  @@unique([flightEvaluationId, rosterEntryId])
+  @@index([rosterEntryId])
+}
+
+// Steps 2-4, plus the ranking history the Personnel Officer maintains.
+// One row = one cadet's one attempt at one rank. Attempt counting falls
+// out of the row count for (rosterEntry, targetRank), so no counter has
+// to be kept in sync by hand.
+model PromotionCase {
+  id            String @id @default(cuid())
+  rosterEntryId String
+  fromRank      Int?
+  targetRank    Int
+  attemptNumber Int    @default(1)
+
+  stage PromotionStage @default(flight_evaluation)
+
+  // Step 1 link. Optional: Personnel can open a case directly for a
+  // cadet whose paperwork came in off-cycle.
+  flightEvaluationCadetId String? @unique
+
+  // Step 2 — Personnel notifies the flight commander to test the cadet.
+  testOrderedAt   DateTime?
+  testOrderedById String?
+
+  // Step 3 — the grading department reports the score back to Personnel.
+  // `score` / `totalPoints` are entered by hand because these are PAPER
+  // tests. An online attempt lives in PromotionTestAttempt instead, and
+  // `onlineAttemptId` links the two when the cadet tested in the portal.
+  testTakenOn     DateTime?
+  score           Int?
+  totalPoints     Int?
+  gradingDept     String? // Role slug of the department that graded it
+  gradedById      String?
+  gradedAt        DateTime?
+  onlineAttemptId String?   @unique
+
+  // Step 4 — Superintendent review and signature.
+  submittedToSuptAt DateTime?
+  decidedById       String?
+  decidedAt         DateTime?
+
+  // Typed name standing in for the Superintendent's signature. Not a
+  // cryptographic signature and not presented as one; `decidedById` is
+  // the accountable identity.
+  signatureName String?
+  decisionNote  String?
+
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  rosterEntry           RosterEntry            @relation(fields: [rosterEntryId], references: [id], onDelete: Cascade)
+  flightEvaluationCadet FlightEvaluationCadet? @relation(fields: [flightEvaluationCadetId], references: [id], onDelete: SetNull)
+  onlineAttempt         PromotionTestAttempt?  @relation(fields: [onlineAttemptId], references: [id], onDelete: SetNull)
+
+  @@index([rosterEntryId, targetRank])
+  @@index([stage])
+  @@index([updatedAt])
+}
+
+// Instructor and staff comments on a cadet, shown on the cadet profile.
+// Staff-only and never surfaced to the cadet: this is the candid record
+// that makes a promotion decision defensible, and a comment the writer
+// knows the subject will read is a different, less useful comment.
+model CadetComment {
+  id            String   @id @default(cuid())
+  rosterEntryId String
+  authorId      String?
+  body          String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  rosterEntry RosterEntry @relation(fields: [rosterEntryId], references: [id], onDelete: Cascade)
+  author      User?       @relation("CadetCommentAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([rosterEntryId, createdAt])
+}
+
+// ---------------------------------------------------------------------
+// Event sheet
+// ---------------------------------------------------------------------
+
+// The online version of the unit's paper event sheet. Kept separate from
+// `Event` (the hours/attendance tracker) because the two answer
+// different questions at different times: the sheet is the PLAN, written
+// before an event and signed off; Event is the RECORD of who actually
+// showed up. `eventId` optionally ties a sheet to the tracker row it
+// later produced.
+model EventSheet {
+  id      String  @id @default(cuid())
+  eventId String? @unique
+
+  title     String
+  eventDate DateTime
+  startTime String? // "18:00" — a wall-clock label, not an instant
+  endTime   String?
+  location  String?
+  uniform   String?
+
+  oic   String? // Officer in charge
+  ncoic String?
+
+  purpose           String?
+  personnelRequired String?
+  equipment         String?
+  transportation    String?
+
+  // Ordered [{ time, activity, responsible }] rows for the sequence of
+  // events. JSON rather than a child table because the rows are only
+  // ever read and written as one whole sheet.
+  timeline Json @default("[]")
+
+  safety String?
+  budget String?
+
+  pocName  String?
+  pocPhone String?
+  pocEmail String?
+
+  preparedById String?
+  preparedOn   DateTime?
+  approvedBy   String?
+  approvedOn   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  preparedBy User?  @relation("EventSheetAuthor", fields: [preparedById], references: [id], onDelete: SetNull)
+  event      Event? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+
+  @@index([eventDate])
 }

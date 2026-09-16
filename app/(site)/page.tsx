@@ -18,6 +18,9 @@ export const metadata: Metadata = {
 /** The official AFJROTC mission. Not editable: it is not ours to edit. */
 const MISSION = "Develop citizens of character dedicated to serving their nation and community.";
 
+/* Three things the programme asks of a cadet — deliberately NOT
+   numbered in the markup. They are concurrent, not sequential, and an
+   01/02/03 on them asserted an order that does not exist. */
 const PILLARS = [
   {
     title: "Leadership",
@@ -85,7 +88,7 @@ export default async function HomePage() {
       <section className="pub-wrap" aria-labelledby="mission-heading">
         <div className="pub-mission">
           <p className="pub-sectionhead__label" id="mission-heading">
-            <span className="pub-num">01</span>Mission
+            <span className="pub-eyebrow">Mission</span>
           </p>
           <div>
             <p className="pub-mission__text">{MISSION}</p>
@@ -101,7 +104,7 @@ export default async function HomePage() {
         <div className="pub-wrap">
           <div className="pub-sectionhead">
             <p className="pub-sectionhead__label">
-              <span className="pub-num">02</span>About the program
+              <span className="pub-eyebrow">About the program</span>
             </p>
             <div>
               <h2 className="pub-h2" id="about-heading">
@@ -125,9 +128,8 @@ export default async function HomePage() {
           </div>
 
           <div className="pub-grid">
-            {PILLARS.map((p, i) => (
+            {PILLARS.map((p) => (
               <article className="pub-card" key={p.title}>
-                <span className="pub-card__index">{String(i + 1).padStart(2, "0")}</span>
                 <h3 className="pub-card__title">{p.title}</h3>
                 <p className="pub-card__body">{p.body}</p>
               </article>
@@ -141,7 +143,7 @@ export default async function HomePage() {
         <div className="pub-wrap">
           <div className="pub-sectionhead">
             <p className="pub-sectionhead__label">
-              <span className="pub-num">03</span>School year 2025&ndash;26
+              <span className="pub-eyebrow">School year 2025&ndash;26</span>
             </p>
             <div>
               <h2 className="pub-h2" id="chain-heading">
@@ -182,7 +184,7 @@ export default async function HomePage() {
         <div className="pub-wrap">
           <div className="pub-sectionhead">
             <p className="pub-sectionhead__label">
-              <span className="pub-num">04</span>Our cadets
+              <span className="pub-eyebrow">Our cadets</span>
             </p>
             <div>
               <h2 className="pub-h2" id="cadets-heading">
@@ -239,7 +241,7 @@ export default async function HomePage() {
           <div className="pub-wrap">
             <div className="pub-sectionhead">
               <p className="pub-sectionhead__label">
-                <span className="pub-num">05</span>Common questions
+                <span className="pub-eyebrow">Common questions</span>
               </p>
               <div>
                 <h2 className="pub-h2" id="faq-heading">
@@ -283,7 +285,7 @@ export default async function HomePage() {
         <div className="pub-wrap">
           <div className="pub-sectionhead">
             <p className="pub-sectionhead__label">
-              <span className="pub-num">{faqs.length > 0 ? "06" : "05"}</span>Contact
+              <span className="pub-eyebrow">Contact</span>
             </p>
             <div>
               <h2 className="pub-h2" id="contact-heading">

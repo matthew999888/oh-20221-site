@@ -4,10 +4,7 @@ import { requirePagePermission } from "@/lib/permissions-server";
 import { canEdit } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import OpsOrderClient from "./OpsOrderClient";
-
-const DEFAULT_HONOR_CODE = "I will not lie, cheat, or steal, nor will I tolerate those who do.";
-const DEFAULT_HONOR_CODE_TITLE = "Cadet Honor Code";
-const DEFAULT_HONOR_CODE_LEAD = "The Cadet Honor Code is...";
+import { normalizeMemoryWork } from "@/lib/memory-work";
 
 function startOfWeek(d: Date) {
   const day = d.getDay(); // 0 = Sunday
@@ -57,11 +54,16 @@ export default async function OpsOrderPage() {
       status={{
         uniformOfTheDay: status?.uniformOfTheDay ?? "",
         ptDay: status?.ptDay ?? "",
-        ptDetails: status?.ptDetails ?? "",
-        honorCode: status?.honorCode ?? DEFAULT_HONOR_CODE,
-        honorCodeTitle: status?.honorCodeTitle ?? DEFAULT_HONOR_CODE_TITLE,
-        honorCodeLead: status?.honorCodeLead ?? DEFAULT_HONOR_CODE_LEAD
+        ptDetails: status?.ptDetails ?? ""
       }}
+      // Falls back to the honorCode* columns when the JSON column is
+      // null, which is every unit's first load after this ships — the
+      // honor code they already customised becomes piece one.
+      memoryWork={normalizeMemoryWork(status?.memoryWork, {
+        title: status?.honorCodeTitle,
+        lead: status?.honorCodeLead,
+        body: status?.honorCode
+      })}
       upcomingEvents={upcomingEvents.map((e) => ({
         id: e.id,
         title: e.title,

@@ -31,7 +31,11 @@ export default function PromotionTestClient({
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ score: number; total: number } | null>(null);
+  const [result, setResult] = useState<{
+    score: number;
+    total: number;
+    linked: { autoScored: boolean; ungradedWritten: number } | null;
+  } | null>(null);
 
   // Count only non-blank answers: a textarea that was focused and left
   // empty still creates a key, which would otherwise read as answered.
@@ -64,7 +68,7 @@ export default function PromotionTestClient({
       setError(res.message);
       return;
     }
-    setResult({ score: res.score, total: res.total });
+    setResult({ score: res.score, total: res.total, linked: res.linked });
   }
 
   if (locked) {
@@ -103,6 +107,25 @@ export default function PromotionTestClient({
           </strong>{" "}
           ({pct}%).
         </p>
+        {result.linked ? (
+          <p className="content-block__empty">
+            <i className="fa-solid fa-arrow-right-to-bracket" aria-hidden="true" /> This test was attached to your
+            open promotion packet automatically &mdash; the Personnel Officer has it.
+            {!result.linked.autoScored && (
+              <>
+                {" "}
+                {result.linked.ungradedWritten} written answer
+                {result.linked.ungradedWritten === 1 ? "" : "s"} still need marking by staff before your final score
+                is set.
+              </>
+            )}
+          </p>
+        ) : (
+          <p className="content-block__empty">
+            <i className="fa-solid fa-circle-info" aria-hidden="true" /> You do not have an open promotion packet for
+            this rank, so this counts as practice. Your score is on file if Personnel opens one.
+          </p>
+        )}
         <p className="content-block__empty">You can take this test again in 7 days.</p>
         <Link href="/dashboard/promotions" className="btn-ghost">
           <i className="fa-solid fa-arrow-left" aria-hidden="true" /> Back to all tests

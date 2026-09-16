@@ -58,14 +58,22 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="color-scheme" content="dark" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        {/* Space Grotesk carries the display voice: a geometric grotesk
-            with squared terminals and a single-storey 'a' — technical and
-            forward-looking without tipping into sci-fi novelty, which
-            would undercut an institutional site. Inter stays for body
-            copy, where Space Grotesk's quirks would tire the eye. */}
+        {/* One type system across the portal and the public site.
+
+            Space Grotesk carries the display voice: a geometric
+            grotesk with squared terminals and a single-storey ‘a’ —
+            technical and forward-looking without tipping into sci-fi
+            novelty, which would undercut an institutional site.
+            Inter stays for body copy, where Space Grotesk’s quirks
+            would tire the eye.
+
+            IBM Plex Mono is the one addition, and it is scoped to
+            the public site (see public-site.css). It is reserved for
+            record data — the unit designation, ranks, dates, roster
+            figures. Things that live on a form get form type. */}
         <link
           rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
         />
         <link
           rel="stylesheet"

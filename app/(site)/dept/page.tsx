@@ -1,9 +1,9 @@
 export const dynamic = "force-dynamic";
 
 import type { Metadata } from "next";
-import Link from "next/link";
-import { listDepartmentRoles } from "@/lib/org";
+import { groupDepartments, listDepartmentRoles } from "@/lib/org";
 import PageHeader from "../PageHeader";
+import OrgIndexClient from "../OrgIndexClient";
 
 export const metadata: Metadata = {
   title: "Departments",
@@ -12,13 +12,18 @@ export const metadata: Metadata = {
 
 export default async function DepartmentsIndexPage() {
   const departments = await listDepartmentRoles();
+  const groups = groupDepartments(departments).map((g) => ({
+    label: g.label,
+    blurb: g.blurb,
+    items: g.items.map((d) => ({ id: d.id, name: d.name, slug: d.slug }))
+  }));
 
   return (
     <>
       <PageHeader
         eyebrow="Unit Organization"
         title="Departments"
-        lede="Unit staff sections and the officers who lead them."
+        lede="Unit staff sections and the officers who lead them, grouped the way the corps is organised."
       />
 
       <div className="pub-section pub-section--tight">
@@ -26,17 +31,13 @@ export default async function DepartmentsIndexPage() {
           {departments.length === 0 ? (
             <p className="pub-empty">No departments have been set up yet.</p>
           ) : (
-            <div className="pub-grid">
-              {departments.map((d) => (
-                <Link href={`/dept/${d.slug}`} key={d.id} className="pub-card">
-                  <h2 className="pub-card__title">{d.name}</h2>
-                  <span className="pub-viewall" style={{ marginTop: "auto" }}>
-                    View department
-                    <i className="fa-solid fa-arrow-right" aria-hidden="true" />
-                  </span>
-                </Link>
-              ))}
-            </div>
+            <OrgIndexClient
+              groups={groups}
+              basePath="/dept"
+              ctaLabel="View department"
+              searchLabel="Find a department"
+              emptyLabel="No department matches that search."
+            />
           )}
         </div>
       </div>

@@ -1,9 +1,9 @@
 export const dynamic = "force-dynamic";
 
 import type { Metadata } from "next";
-import Link from "next/link";
-import { listLdrRoles } from "@/lib/org";
+import { groupLdrTeams, listLdrRoles } from "@/lib/org";
 import PageHeader from "../PageHeader";
+import OrgIndexClient from "../OrgIndexClient";
 
 export const metadata: Metadata = {
   title: "Teams & Activities",
@@ -12,13 +12,18 @@ export const metadata: Metadata = {
 
 export default async function LdrIndexPage() {
   const teams = await listLdrRoles();
+  const groups = groupLdrTeams(teams).map((g) => ({
+    label: g.label,
+    blurb: g.blurb,
+    items: g.items.map((t) => ({ id: t.id, name: t.name, slug: t.slug }))
+  }));
 
   return (
     <>
       <PageHeader
         eyebrow="Unit Organization"
         title="Teams & Activities"
-        lede="LDR teams, committees, and competitive activities."
+        lede="LDR teams, committees, and competitive activities, grouped by what they actually do."
       />
 
       <div className="pub-section pub-section--tight">
@@ -26,17 +31,13 @@ export default async function LdrIndexPage() {
           {teams.length === 0 ? (
             <p className="pub-empty">No teams have been set up yet.</p>
           ) : (
-            <div className="pub-grid">
-              {teams.map((t) => (
-                <Link href={`/ldr/${t.slug}`} key={t.id} className="pub-card">
-                  <h2 className="pub-card__title">{t.name}</h2>
-                  <span className="pub-viewall" style={{ marginTop: "auto" }}>
-                    View team
-                    <i className="fa-solid fa-arrow-right" aria-hidden="true" />
-                  </span>
-                </Link>
-              ))}
-            </div>
+            <OrgIndexClient
+              groups={groups}
+              basePath="/ldr"
+              ctaLabel="View team"
+              searchLabel="Find a team or activity"
+              emptyLabel="No team matches that search."
+            />
           )}
         </div>
       </div>

@@ -93,7 +93,7 @@ export default function StaffJournalForm({ initialEntries }: { initialEntries: E
         </p>
       </div>
 
-      <div className="no-print" style={{ display: "flex", gap: "0.75rem", alignItems: "center", flexWrap: "wrap" }}>
+      <div className="print-toolbar no-print" style={{ alignItems: "center", flexWrap: "wrap" }}>
         <button className="btn-small btn-small--primary" onClick={handleSubmit} disabled={saving}>
           <i className="fa-solid fa-floppy-disk" /> {saving ? "Submitting…" : "Submit"}
         </button>

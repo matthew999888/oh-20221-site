@@ -6,8 +6,9 @@ import Link from "next/link";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { canEditLdr } from "@/lib/permissions";
-import { getLdrRole, getOrCreateLdrReactionOptions } from "@/lib/org";
+import { getLdrRole, getOrCreateLdrReactionOptions, groupLdrTeams, listLdrRoles } from "@/lib/org";
 import PageHeader from "../../PageHeader";
+import OrgSiblingNav from "../../OrgSiblingNav";
 import LdrContentEditor from "./LdrContentEditor";
 import AnnouncementList, { type LdrAnnouncement } from "./AnnouncementList";
 import GuideLinkList from "./GuideLinkList";
@@ -28,7 +29,7 @@ export async function generateMetadata({
 
 export default async function LdrPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const role = await getLdrRole(slug);
+  const [role, allTeams] = await Promise.all([getLdrRole(slug), listLdrRoles()]);
   const session = await getServerSession(authOptions);
   const roleSlugs = session?.user.roles ?? [];
   const userId = session?.user.id;
@@ -96,6 +97,18 @@ export default async function LdrPage({ params }: { params: Promise<{ slug: stri
 
       <div className="pub-section pub-section--tight">
         <div className="pub-wrap">
+          <OrgSiblingNav
+            groups={groupLdrTeams(allTeams).map((g) => ({
+              label: g.label,
+              items: g.items.map((t) => ({ id: t.id, name: t.name, slug: t.slug }))
+            }))}
+            currentSlug={role.slug}
+            basePath="/ldr"
+            indexHref="/ldr"
+            indexLabel="All teams &amp; activities"
+            heading="Jump to another team or activity"
+          />
+
           {editable && (
             <p className="pub-callout" style={{ marginTop: 0 }}>
               <i className="fa-solid fa-pen" aria-hidden="true" /> You&rsquo;re signed in as this

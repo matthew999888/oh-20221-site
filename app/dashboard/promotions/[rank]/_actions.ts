@@ -3,13 +3,20 @@
 import { requirePagePermission } from "@/lib/permissions-server";
 import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity-log";
-import { isValidRank } from "@/lib/promotion-ranks";
+import { isTestableRank } from "@/lib/promotion-ranks";
+import { linkAttemptToOpenCase } from "@/lib/promotion-link";
 import { revalidatePath } from "next/cache";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type SubmitTestResult =
-  | { ok: true; score: number; total: number }
+  | {
+      ok: true;
+      score: number;
+      total: number;
+      /** Set when this attempt attached itself to an open promotion case. */
+      linked: { autoScored: boolean; ungradedWritten: number } | null;
+    }
   | { ok: false; message: string };
 
 /**
@@ -18,8 +25,8 @@ export type SubmitTestResult =
  * re-checked here even though the page also hides the form client-side.
  */
 export async function submitPromotionTest(rank: number, answers: Record<string, string>): Promise<SubmitTestResult> {
-  if (!isValidRank(rank)) {
-    return { ok: false, message: "Invalid rank." };
+  if (!isTestableRank(rank)) {
+    return { ok: false, message: "There is no promotion test for that rank." };
   }
 
   const session = await requirePagePermission("promotions", "view");
@@ -81,15 +88,34 @@ export async function submitPromotionTest(rank: number, answers: Record<string, 
     })
   });
 
-  await logActivity(session.user.id, "promotion-test.submitted", "PromotionTestAttempt", undefined, {
+  await logActivity(session.user.id, "promotion-test.submitted", "PromotionTestAttempt", attempt.id, {
     rank,
     score,
     total: questions.length
   });
 
+  // Step 2 -> step 3, without anyone retyping the score. A cadet with no
+  // open case simply gets no link; the tracker lists those attempts so
+  // Personnel can open a case from one directly.
+  const linked = await linkAttemptToOpenCase(attempt.id);
+  if (linked) {
+    await logActivity(session.user.id, "promotion-case.auto-linked", "PromotionCase", linked.caseId, {
+      attemptId: attempt.id,
+      autoScored: linked.autoScored,
+      ungradedWritten: linked.ungradedWritten
+    });
+  }
+
   revalidatePath("/dashboard/promotions");
   revalidatePath(`/dashboard/promotions/${rank}`);
   revalidatePath("/dashboard/promotion-scores");
+  revalidatePath("/dashboard/promotions/tracker");
+  revalidatePath("/dashboard/cadets");
 
-  return { ok: true, score, total: questions.length };
+  return {
+    ok: true,
+    score,
+    total: questions.length,
+    linked: linked ? { autoScored: linked.autoScored, ungradedWritten: linked.ungradedWritten } : null
+  };
 }
