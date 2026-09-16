@@ -61,7 +61,12 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/dashboard/cadets", label: "Cadet Profiles", icon: "fa-solid fa-address-card", page: "cadet-profiles" },
       { href: "/dashboard/cadet-scores", label: "Cadet Scores", icon: "fa-solid fa-chart-line", page: "cadet-scores" },
       { href: "/dashboard/personnel", label: "Personnel", icon: "fa-solid fa-id-card", page: "personnel" },
-      { href: "/dashboard/inventory", label: "Inventory", icon: "fa-solid fa-boxes-stacked", page: "inventory" }
+      // Route and permission key stay "inventory" — the unit calls the
+      // page Logistics, after the officer who owns it.
+      { href: "/dashboard/inventory", label: "Logistics", icon: "fa-solid fa-boxes-stacked", page: "inventory" },
+      // The Finance Officer's queue. Sits here rather than under Forms
+      // because it is a standing list they work, not a form they fill.
+      { href: "/dashboard/finance-requests", label: "Purchase Requests", icon: "fa-solid fa-sack-dollar", page: "finance-requests" }
     ]
   },
   {
@@ -71,6 +76,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/dashboard/superintendent-341", label: "Superintendent 341", icon: "fa-solid fa-file-signature", page: "superintendent-341" },
       { href: "/dashboard/forms/staff-journal", label: "Staff Journal Entry", icon: "fa-solid fa-book", page: "cadet-forms" },
       { href: "/dashboard/forms/staff-evaluation", label: "Staff Cadet Evaluation", icon: "fa-solid fa-star-half-stroke", page: "cadet-forms" },
+      { href: "/dashboard/forms/finance-request", label: "Purchase Request", icon: "fa-solid fa-cart-shopping", page: "cadet-forms" },
       { href: "/dashboard/forms/review", label: "Staff Forms Review", icon: "fa-solid fa-folder-open", page: "staff-forms-review" }
     ]
   },

@@ -1,0 +1,162 @@
+/* =====================================================================
+   Label sheet — ROUTE-SCOPED STYLESHEET
+   ---------------------------------------------------------------------
+   This file deliberately does not live in globals.css. It carries an
+   `@page { margin: 0 }` rule, and @page cannot be limited by a selector:
+   in the global sheet it would zero the printer margins on every other
+   printable page in the app — the event sheet, the 341, the promotion
+   forms — all of which are laid out expecting the browser's default
+   margin and would print edge-to-edge.
+
+   Next.js only ships a route's CSS chunk with that route, so importing
+   this from LabelSheetClient keeps the rule on /dashboard/inventory/
+   labels and nowhere else.
+   ---------------------------------------------------------------------
+   Everything here is in INCHES on purpose. These print onto label stock
+   somebody already bought — Avery 5160 is thirty to a sheet at 2.625in
+   by 1in with a 0.5in top margin — and a grid defined in px or rem lands
+   wherever the browser's DPI assumption puts it, which is half a label
+   off by row six. Inches are the only unit that survives the trip to
+   paper.
+
+   The dimensions arrive as custom properties from whichever preset the
+   cadet picked, so one set of markup prints on any of the three stocks.
+===================================================================== */
+
+.label-sheet {
+  display: grid;
+  grid-template-columns: repeat(var(--label-cols), var(--label-w));
+  column-gap: var(--label-gap-x);
+  row-gap: var(--label-gap-y);
+  justify-content: start;
+  margin-top: 1.25rem;
+  padding: var(--label-margin-top) var(--label-margin-side);
+  background: #fff;
+  color: #000;
+  border-radius: 0.4rem;
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  gap: 0.09in;
+  width: var(--label-w);
+  height: var(--label-h);
+  padding: 0.07in 0.1in;
+  overflow: hidden;
+  /* On screen only: shows where each label's edges fall so the cadet can
+     see a name about to overflow. Dropped for print, where the rule
+     would land in the stock's own gutter. */
+  outline: 1px dashed rgba(0, 0, 0, 0.18);
+  outline-offset: -1px;
+}
+
+.label__qr {
+  flex: 0 0 var(--label-qr);
+  width: var(--label-qr);
+  height: var(--label-qr);
+}
+
+.label__qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.label__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.02in;
+  min-width: 0;
+}
+
+.label__serial {
+  font-family: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, monospace;
+  font-size: 9.5pt;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #000;
+  white-space: nowrap;
+}
+
+.label__name {
+  font-family: var(--font-body);
+  font-size: 8pt;
+  line-height: 1.2;
+  color: #111;
+  /* Two lines, then clipped. A long item name wrapping to four lines
+     pushes itself off a 1in label with no warning. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.label__meta {
+  font-family: var(--font-body);
+  font-size: 7pt;
+  color: #444;
+}
+
+.label-sheet--compact .label__serial {
+  font-size: 8.5pt;
+}
+
+.label-sheet--compact .label__name {
+  font-size: 7pt;
+}
+
+.print-toolbar__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+}
+
+.print-toolbar__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-family: var(--font-ui);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-300);
+}
+
+.print-toolbar__field .form-input {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.print-toolbar__check {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  color: var(--text-200);
+}
+
+@media print {
+  /* Zero here, then .label-sheet supplies the stock's own margins. A
+     browser default margin stacked on top of the label stock's margin is
+     exactly the drift that ruins a sheet. */
+  @page {
+    size: letter portrait;
+    margin: 0;
+  }
+
+  html:has(.label-sheet) .label-sheet {
+    margin: 0;
+    border-radius: 0;
+    background: #fff;
+  }
+
+  .label {
+    outline: none;
+    /* A label split across a page break is wasted stock. */
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

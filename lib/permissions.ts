@@ -73,7 +73,8 @@ export type PageKey =
   | "flight-evaluation"
   | "promotion-tracker"
   | "cadet-profiles"
-  | "event-sheets";
+  | "event-sheets"
+  | "finance-requests";
 
 export type PermissionLevel = "none" | "view" | "edit";
 
@@ -121,7 +122,8 @@ const ALL_PAGE_KEYS: PageKey[] = [
   "flight-evaluation",
   "promotion-tracker",
   "cadet-profiles",
-  "event-sheets"
+  "event-sheets",
+  "finance-requests"
 ];
 
 // Pages every signed-in, approved, role-having user can at least view.
@@ -149,24 +151,29 @@ type PagePermissionMap = Partial<Record<PageKey, PermissionLevel>>;
 // Slugs below must match prisma/seed.ts's slugify() output for the role
 // names (e.g. "Logistics Officer" -> "logistics-officer").
 const DEPARTMENT_PERMISSIONS: Record<string, PagePermissionMap> = {
-  "corps-commander": { announcements: "edit", roster: "edit", calendar: "edit", "ops-order": "edit", "promotion-scores": "view", events: "edit", "staff-forms-review": "view", "promotion-tests-admin": "edit", "question-of-the-day": "edit", "cadet-scores": "view", "cadet-profiles": "view", "promotion-tracker": "view", "event-sheets": "edit", "flight-evaluation": "view" },
-  "vice-corps-commander": { announcements: "edit", roster: "edit", calendar: "edit", "ops-order": "edit", "promotion-scores": "view", events: "edit", "staff-forms-review": "view", "promotion-tests-admin": "edit", "question-of-the-day": "edit", "cadet-scores": "view", "cadet-profiles": "view", "promotion-tracker": "view", "event-sheets": "edit", "flight-evaluation": "view" },
-  "executive-officer": { announcements: "edit", roster: "view", calendar: "edit", "ops-order": "edit", "promotion-scores": "view", events: "edit", "staff-forms-review": "view", "promotion-tests-admin": "edit", "question-of-the-day": "edit", "cadet-scores": "view", "cadet-profiles": "view", "promotion-tracker": "view", "event-sheets": "edit", "flight-evaluation": "view" },
-  superintendent: { roster: "view", inventory: "view", "superintendent-341": "edit", "promotion-scores": "view", "staff-forms-review": "view", "promotion-tests-admin": "edit", "question-of-the-day": "edit", "cadet-scores": "view", "cadet-profiles": "view", "promotion-tracker": "edit", "event-sheets": "edit", "flight-evaluation": "view" },
+  "corps-commander": { announcements: "edit", roster: "edit", calendar: "edit", "ops-order": "edit", "promotion-scores": "view", events: "edit", "staff-forms-review": "view", "promotion-tests-admin": "edit", "question-of-the-day": "edit", "cadet-scores": "view", "cadet-profiles": "view", "promotion-tracker": "view", "event-sheets": "edit", "flight-evaluation": "view", "finance-requests": "view" },
+  "vice-corps-commander": { announcements: "edit", roster: "edit", calendar: "edit", "ops-order": "edit", "promotion-scores": "view", events: "edit", "staff-forms-review": "view", "promotion-tests-admin": "edit", "question-of-the-day": "edit", "cadet-scores": "view", "cadet-profiles": "view", "promotion-tracker": "view", "event-sheets": "edit", "flight-evaluation": "view", "finance-requests": "view" },
+  "executive-officer": { announcements: "edit", roster: "view", calendar: "edit", "ops-order": "edit", "promotion-scores": "view", events: "edit", "staff-forms-review": "view", "promotion-tests-admin": "edit", "question-of-the-day": "edit", "cadet-scores": "view", "cadet-profiles": "view", "promotion-tracker": "view", "event-sheets": "edit", "flight-evaluation": "view", "finance-requests": "view" },
+  superintendent: { roster: "view", inventory: "view", "superintendent-341": "edit", "promotion-scores": "view", "staff-forms-review": "view", "promotion-tests-admin": "edit", "question-of-the-day": "edit", "cadet-scores": "view", "cadet-profiles": "view", "promotion-tracker": "edit", "event-sheets": "edit", "flight-evaluation": "view", "finance-requests": "view" },
   "1st-sergeant": { roster: "view", personnel: "edit", promotions: "edit", "promotion-scores": "view", events: "edit", "staff-forms-review": "view", "promotion-tests-admin": "edit", "question-of-the-day": "edit", "cadet-scores": "view", "cadet-profiles": "view", "promotion-tracker": "view", "event-sheets": "edit", "flight-evaluation": "view" },
   "inspector-general": { "activity-log": "view", roster: "view", "ig-inspection": "edit" },
   "stan-eval-officer": { "activity-log": "view", "ig-inspection": "edit" },
   "director-of-operations": { calendar: "edit", "guide-links": "edit", "ops-order": "edit", events: "edit", "event-sheets": "edit" },
   "personnel-officer": { personnel: "edit", "users-admin": "view", promotions: "edit", events: "edit", "cadet-profiles": "edit", "promotion-tracker": "edit", "promotion-scores": "view", "flight-evaluation": "edit", "event-sheets": "edit", "cadet-scores": "view" },
   "training-officer": { calendar: "edit", "guide-links": "edit", "cadet-guide": "edit", events: "edit", "promotion-tests-admin": "edit", "cadet-scores": "view", "promotion-tracker": "edit", "promotion-scores": "view", "event-sheets": "edit" },
-  "finance-officer": { inventory: "view" },
+  // Purchase requests are the Finance Officer's queue — they are the
+  // only department role with edit, since acting on a request (and, in
+  // time, clearing it) is their job and nobody else's.
+  "finance-officer": { inventory: "view", "finance-requests": "edit" },
   "public-affairs-officer-communications": {
     announcements: "edit",
     "content-blocks": "edit",
     gallery: "edit",
     "website-admin": "edit"
   },
-  "director-of-mission-support": { inventory: "edit" },
+  // Finance reports to Mission Support, so the director sees the queue
+  // without being able to work it.
+  "director-of-mission-support": { inventory: "edit", "finance-requests": "view" },
   "logistics-officer": { inventory: "edit" },
   "uniform-custodian": { inventory: "edit" },
   "equipment-custodian": { inventory: "edit" },

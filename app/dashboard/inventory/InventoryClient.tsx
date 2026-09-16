@@ -1,36 +1,71 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
+import { useCallback, useMemo, useState } from "react";
 import {
-  createInventoryItem,
+  createInventoryItems,
   deleteInventoryItem,
-  toggleInventoryStatus,
+  setInventoryStatus,
   updateInventoryItem,
+  type CreateInventoryInput,
   type InventoryItemInput
 } from "./_actions";
+import type { InventoryItemRow } from "./types";
+import ScannerPanel from "./ScannerPanel";
+import QrCode from "./QrCode";
+import { expandSerialBase, itemUrl, normalizeSerial, SERIAL_PREFIX } from "@/lib/serial";
 
-export type InventoryItemRow = {
-  id: string;
+/* =====================================================================
+   Logistics — the unit's serialized property book
+   ---------------------------------------------------------------------
+   Every row is one tagged thing. The serial is the spine of the page:
+   it's printed on the item, it's what the camera resolves, and it's the
+   column everything else hangs off.
+===================================================================== */
+
+/** Selecting more than this for one print run is a mistake, not a plan. */
+const MAX_SELECTION = 200;
+
+const EMPTY_FORM: FormState = {
+  serial: "",
+  name: "",
+  category: "",
+  sku: "",
+  howMany: "1",
+  tagEach: false,
+  condition: "",
+  location: "",
+  assignedTo: "",
+  notes: ""
+};
+
+type FormState = {
+  serial: string;
   name: string;
-  category: string | null;
-  sku: string | null;
-  quantity: number;
-  condition: string | null;
-  status: string;
-  statusChangedAt: string | null;
-  location: string | null;
-  assignedTo: string | null;
-  notes: string | null;
+  category: string;
+  sku: string;
+  howMany: string;
+  tagEach: boolean;
+  condition: string;
+  location: string;
+  assignedTo: string;
+  notes: string;
 };
 
 export default function InventoryClient({ initial, canEdit }: { initial: InventoryItemRow[]; canEdit: boolean }) {
   const [items, setItems] = useState(initial);
   const [composing, setComposing] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [checkoutTargetId, setCheckoutTargetId] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [qrItem, setQrItem] = useState<InventoryItemRow | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState<"all" | "checked_in" | "checked_out">("all");
-  const [isPending, startTransition] = useTransition();
+  const [checkoutTargetId, setCheckoutTargetId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
 
   const categories = useMemo(() => {
     const set = new Set<string>();
@@ -38,100 +73,187 @@ export default function InventoryClient({ initial, canEdit }: { initial: Invento
     return Array.from(set).sort();
   }, [items]);
 
-  const filtered = items
-    .filter((i) => (categoryFilter === "all" ? true : i.category === categoryFilter))
-    .filter((i) => (statusFilter === "all" ? true : i.status === statusFilter))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return items
+      .filter((i) => (categoryFilter === "all" ? true : i.category === categoryFilter))
+      .filter((i) => (statusFilter === "all" ? true : i.status === statusFilter))
+      .filter((i) =>
+        needle
+          ? [i.serial, i.name, i.sku, i.category, i.location, i.assignedTo]
+              .filter(Boolean)
+              .some((field) => field!.toLowerCase().includes(needle))
+          : true
+      )
+      .sort((a, b) => a.serial.localeCompare(b.serial, undefined, { numeric: true }));
+  }, [items, query, categoryFilter, statusFilter]);
 
-  function handleCreate(input: InventoryItemInput) {
-    startTransition(async () => {
-      const created = await createInventoryItem(input);
-      setItems((prev) => [
-        ...prev,
-        {
-          id: created.id,
-          name: created.name,
-          category: created.category,
-          sku: created.sku,
-          quantity: created.quantity,
-          condition: created.condition,
-          status: created.status,
-          statusChangedAt: created.statusChangedAt ? created.statusChangedAt.toString() : null,
-          location: created.location,
-          assignedTo: created.assignedTo,
-          notes: created.notes
-        }
-      ]);
+  const counts = useMemo(
+    () => ({
+      total: items.length,
+      out: items.filter((i) => i.status === "checked_out").length
+    }),
+    [items]
+  );
+
+  const mergeItem = useCallback((item: InventoryItemRow) => {
+    setItems((prev) => {
+      const index = prev.findIndex((i) => i.id === item.id);
+      if (index === -1) return [...prev, item];
+      const next = [...prev];
+      next[index] = item;
+      return next;
+    });
+  }, []);
+
+  function toggleSelected(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleSelectAll() {
+    const visible = filtered.map((i) => i.id);
+    const allSelected = visible.length > 0 && visible.every((id) => selected.has(id));
+    setSelected(allSelected ? new Set() : new Set(visible.slice(0, MAX_SELECTION)));
+  }
+
+  async function handleCreate(form: FormState) {
+    const howMany = Math.max(1, Math.trunc(Number(form.howMany) || 1));
+    const input: CreateInventoryInput = {
+      serial: form.serial,
+      unitCount: form.tagEach ? howMany : 1,
+      name: form.name,
+      category: form.category,
+      sku: form.sku,
+      quantity: form.tagEach ? 1 : howMany,
+      condition: form.condition,
+      location: form.location,
+      assignedTo: form.assignedTo,
+      notes: form.notes
+    };
+
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await createInventoryItems(input);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setItems((prev) => [...prev, ...result.value]);
+      setSelected(new Set(result.value.map((i) => i.id)));
       setComposing(false);
-    });
+      setFlash(
+        result.value.length === 1
+          ? `Added ${result.value[0].serial}. It's selected — print its label when you're ready.`
+          : `Added ${result.value.length} items, ${result.value[0].serial} through ${result.value[result.value.length - 1].serial}. All selected for printing.`
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not add the item.");
+    } finally {
+      setBusy(false);
+    }
   }
 
-  function handleUpdate(id: string, input: InventoryItemInput) {
-    startTransition(async () => {
-      await updateInventoryItem(id, input);
-      setItems((prev) =>
-        prev.map((i) =>
-          i.id === id
-            ? {
-                ...i,
-                name: input.name,
-                category: input.category || null,
-                sku: input.sku || null,
-                quantity: input.quantity,
-                condition: input.condition || null,
-                location: input.location || null,
-                assignedTo: input.assignedTo || null,
-                notes: input.notes || null
-              }
-            : i
-        )
-      );
+  async function handleUpdate(id: string, form: FormState) {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await updateInventoryItem(id, {
+        serial: form.serial,
+        name: form.name,
+        category: form.category,
+        sku: form.sku,
+        quantity: Math.max(0, Math.trunc(Number(form.howMany) || 0)),
+        condition: form.condition,
+        location: form.location,
+        assignedTo: form.assignedTo,
+        notes: form.notes
+      });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      mergeItem(result.value);
       setEditingId(null);
-    });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save the item.");
+    } finally {
+      setBusy(false);
+    }
   }
 
-  function handleDelete(id: string) {
-    if (!confirm("Delete this inventory item?")) return;
-    startTransition(async () => {
-      await deleteInventoryItem(id);
-      setItems((prev) => prev.filter((i) => i.id !== id));
-    });
+  async function handleDelete(item: InventoryItemRow) {
+    if (!confirm(`Delete ${item.serial} — ${item.name}?\n\nThe printed label will stop resolving.`)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteInventoryItem(item.id);
+      setItems((prev) => prev.filter((i) => i.id !== item.id));
+      setSelected((prev) => {
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not delete the item.");
+    } finally {
+      setBusy(false);
+    }
   }
 
-  function handleCheckIn(id: string) {
-    startTransition(async () => {
-      const updated = await toggleInventoryStatus(id, "checked_in", "");
-      setItems((prev) =>
-        prev.map((i) =>
-          i.id === id ? { ...i, status: "checked_in", assignedTo: null, statusChangedAt: updated.statusChangedAt!.toString() } : i
-        )
-      );
-    });
-  }
-
-  function handleCheckOut(id: string, assignedTo: string) {
-    startTransition(async () => {
-      const updated = await toggleInventoryStatus(id, "checked_out", assignedTo);
-      setItems((prev) =>
-        prev.map((i) =>
-          i.id === id
-            ? { ...i, status: "checked_out", assignedTo: updated.assignedTo, statusChangedAt: updated.statusChangedAt!.toString() }
-            : i
-        )
-      );
+  async function handleStatus(id: string, next: "checked_in" | "checked_out", assignedTo: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      mergeItem(await setInventoryStatus(id, next, assignedTo));
       setCheckoutTargetId(null);
-    });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not update the item.");
+    } finally {
+      setBusy(false);
+    }
   }
+
+  const selectedIds = filtered.filter((i) => selected.has(i.id)).map((i) => i.id);
+  const labelHref =
+    selectedIds.length > 0
+      ? `/dashboard/inventory/labels?ids=${selectedIds.slice(0, MAX_SELECTION).join(",")}`
+      : "/dashboard/inventory/labels?all=1";
 
   return (
     <div className="dash-page">
-      <h1 className="dash-page__title">Inventory</h1>
+      <h1 className="dash-page__title">Logistics</h1>
       <p className="dash-page__subtitle">
-        Unit supply, uniforms, and equipment. Checking an item in/out stamps the time it happened.
+        The unit property book. Every item carries a serial number and a QR label — scan one to find it, check it out, or
+        check it back in.
       </p>
 
-      <div className="content-block__actions" style={{ flexWrap: "wrap", gap: "0.75rem" }}>
-        <select className="form-input" style={{ width: "auto" }} value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+      <div className="inv-summary">
+        <span className="inv-summary__stat">
+          <strong>{counts.total}</strong> tagged item{counts.total === 1 ? "" : "s"}
+        </span>
+        <span className="inv-summary__stat">
+          <strong>{counts.out}</strong> checked out
+        </span>
+        <span className="inv-summary__stat inv-summary__stat--muted">
+          Numbers run <code>{SERIAL_PREFIX}-000001</code> up
+        </span>
+      </div>
+
+      <div className="inv-toolbar no-print">
+        <input
+          className="form-input inv-toolbar__search"
+          placeholder="Search serial, name, SKU, location, holder…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          type="search"
+        />
+        <select className="form-input inv-toolbar__filter" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
           <option value="all">All categories</option>
           {categories.map((c) => (
             <option key={c} value={c}>
@@ -140,8 +262,7 @@ export default function InventoryClient({ initial, canEdit }: { initial: Invento
           ))}
         </select>
         <select
-          className="form-input"
-          style={{ width: "auto" }}
+          className="form-input inv-toolbar__filter"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
         >
@@ -149,44 +270,92 @@ export default function InventoryClient({ initial, canEdit }: { initial: Invento
           <option value="checked_in">Checked in</option>
           <option value="checked_out">Checked out</option>
         </select>
+
+        <button className="btn-small" onClick={() => setScanning((s) => !s)}>
+          <i className="fa-solid fa-qrcode" aria-hidden="true" /> {scanning ? "Hide scanner" : "Scan"}
+        </button>
+
+        <Link className="btn-small" href={labelHref} target="_blank" rel="noopener">
+          <i className="fa-solid fa-print" aria-hidden="true" />{" "}
+          {selectedIds.length > 0 ? `Print ${selectedIds.length} label${selectedIds.length === 1 ? "" : "s"}` : "Print all labels"}
+        </Link>
+
         {canEdit && (
-          <button className="btn-small btn-small--primary" onClick={() => setComposing(true)}>
-            <i className="fa-solid fa-plus" /> Add item
+          <button
+            className="btn-small btn-small--primary"
+            onClick={() => {
+              setComposing(true);
+              setEditingId(null);
+            }}
+          >
+            <i className="fa-solid fa-plus" aria-hidden="true" /> Add item
           </button>
         )}
       </div>
 
       {!canEdit && (
         <p className="content-block__empty" style={{ marginTop: "0.5rem" }}>
-          <i className="fa-solid fa-eye" /> You have view-only access to inventory.
+          <i className="fa-solid fa-eye" aria-hidden="true" /> You have view-only access to logistics. You can still scan and
+          print labels.
         </p>
       )}
 
+      {error && (
+        <p className="field-error no-print" role="alert">
+          {error}
+        </p>
+      )}
+      {flash && (
+        <p className="inv-flash no-print" role="status">
+          {flash}{" "}
+          <button className="inv-flash__dismiss" onClick={() => setFlash(null)} aria-label="Dismiss">
+            ×
+          </button>
+        </p>
+      )}
+
+      {scanning && (
+        <ScannerPanel
+          canEdit={canEdit}
+          onItemChanged={mergeItem}
+          onClose={() => setScanning(false)}
+        />
+      )}
+
       {composing && canEdit && (
-        <div className="content-box" style={{ marginTop: "1rem" }}>
-          <InventoryItemForm onCancel={() => setComposing(false)} onSubmit={handleCreate} isPending={isPending} />
+        <div className="content-box inv-form-box">
+          <ItemForm mode="create" onCancel={() => setComposing(false)} onSubmit={handleCreate} busy={busy} />
         </div>
       )}
 
       <div className="table-scroll" style={{ marginTop: "1rem" }}>
-        <table className="data-table">
+        <table className="data-table inv-table">
           <thead>
             <tr>
-              <th>Name</th>
+              <th className="inv-table__pick">
+                <input
+                  type="checkbox"
+                  aria-label="Select all shown"
+                  checked={filtered.length > 0 && filtered.every((i) => selected.has(i.id))}
+                  onChange={toggleSelectAll}
+                />
+              </th>
+              <th>Serial</th>
+              <th>Item</th>
               <th>Category</th>
               <th>Qty</th>
               <th>Condition</th>
               <th>Status</th>
-              <th>Checked out to</th>
+              <th>Holder</th>
               <th>Since</th>
               <th>Actions</th>
             </tr>
           </thead>
           <tbody>
-            {filtered.length === 0 && !composing && (
+            {filtered.length === 0 && (
               <tr>
-                <td colSpan={8} className="content-block__empty">
-                  No items match this filter.
+                <td colSpan={10} className="content-block__empty">
+                  {items.length === 0 ? "Nothing is tagged yet. Add an item to get its first serial number." : "No items match this filter."}
                 </td>
               </tr>
             )}
@@ -194,20 +363,39 @@ export default function InventoryClient({ initial, canEdit }: { initial: Invento
             {filtered.map((item) =>
               editingId === item.id ? (
                 <tr key={item.id}>
-                  <td colSpan={8}>
-                    <InventoryItemForm
+                  <td colSpan={10}>
+                    <ItemForm
+                      mode="edit"
                       initial={item}
                       onCancel={() => setEditingId(null)}
-                      onSubmit={(input) => handleUpdate(item.id, input)}
-                      isPending={isPending}
+                      onSubmit={(form) => handleUpdate(item.id, form)}
+                      busy={busy}
                     />
                   </td>
                 </tr>
               ) : (
-                <tr key={item.id}>
+                <tr key={item.id} className={selected.has(item.id) ? "is-selected" : undefined}>
+                  <td className="inv-table__pick">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${item.serial}`}
+                      checked={selected.has(item.id)}
+                      onChange={() => toggleSelected(item.id)}
+                    />
+                  </td>
+                  <td>
+                    <Link className="inv-serial" href={`/dashboard/inventory/item/${encodeURIComponent(item.serial)}`}>
+                      {item.serial}
+                    </Link>
+                    {item.serialAssigned && (
+                      <span className="inv-serial__tag" title="Assigned by hand rather than auto-numbered">
+                        assigned
+                      </span>
+                    )}
+                  </td>
                   <td>
                     {item.name}
-                    {item.sku && <div className="dash-list__meta">SKU: {item.sku}</div>}
+                    {item.sku && <div className="dash-list__meta">SKU {item.sku}</div>}
                   </td>
                   <td>{item.category ?? "—"}</td>
                   <td>{item.quantity}</td>
@@ -218,41 +406,98 @@ export default function InventoryClient({ initial, canEdit }: { initial: Invento
                     </span>
                   </td>
                   <td>{item.assignedTo ?? "—"}</td>
-                  <td>{item.statusChangedAt ? new Date(item.statusChangedAt).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" }) : "—"}</td>
                   <td>
-                    {canEdit ? (
-                      <div className="content-box__controls" style={{ flexWrap: "wrap" }}>
-                        {item.status === "checked_out" ? (
-                          <button className="btn-small" disabled={isPending} onClick={() => handleCheckIn(item.id)}>
-                            Check in
+                    {item.statusChangedAt
+                      ? new Date(item.statusChangedAt).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" })
+                      : "—"}
+                  </td>
+                  <td>
+                    <div className="content-box__controls" style={{ flexWrap: "wrap" }}>
+                      <button className="icon-btn" title="Show QR code" onClick={() => setQrItem(item)}>
+                        <i className="fa-solid fa-qrcode" aria-hidden="true" />
+                      </button>
+                      {canEdit && (
+                        <>
+                          {item.status === "checked_out" ? (
+                            <button className="btn-small" disabled={busy} onClick={() => void handleStatus(item.id, "checked_in", "")}>
+                              Check in
+                            </button>
+                          ) : checkoutTargetId === item.id ? (
+                            <CheckoutInline
+                              busy={busy}
+                              onCancel={() => setCheckoutTargetId(null)}
+                              onConfirm={(name) => void handleStatus(item.id, "checked_out", name)}
+                            />
+                          ) : (
+                            <button className="btn-small" disabled={busy} onClick={() => setCheckoutTargetId(item.id)}>
+                              Check out
+                            </button>
+                          )}
+                          <button
+                            className="icon-btn"
+                            title="Edit"
+                            onClick={() => {
+                              setEditingId(item.id);
+                              setComposing(false);
+                            }}
+                          >
+                            <i className="fa-solid fa-pen" aria-hidden="true" />
                           </button>
-                        ) : checkoutTargetId === item.id ? (
-                          <CheckoutInline
-                            onCancel={() => setCheckoutTargetId(null)}
-                            onConfirm={(name) => handleCheckOut(item.id, name)}
-                            isPending={isPending}
-                          />
-                        ) : (
-                          <button className="btn-small" disabled={isPending} onClick={() => setCheckoutTargetId(item.id)}>
-                            Check out
+                          <button
+                            className="icon-btn icon-btn--danger"
+                            title="Delete"
+                            disabled={busy}
+                            onClick={() => void handleDelete(item)}
+                          >
+                            <i className="fa-solid fa-trash" aria-hidden="true" />
                           </button>
-                        )}
-                        <button className="icon-btn" title="Edit" onClick={() => setEditingId(item.id)}>
-                          <i className="fa-solid fa-pen" />
-                        </button>
-                        <button className="icon-btn icon-btn--danger" title="Delete" disabled={isPending} onClick={() => handleDelete(item.id)}>
-                          <i className="fa-solid fa-trash" />
-                        </button>
-                      </div>
-                    ) : (
-                      "—"
-                    )}
+                        </>
+                      )}
+                    </div>
                   </td>
                 </tr>
               )
             )}
           </tbody>
         </table>
+      </div>
+
+      {qrItem && <QrDialog item={qrItem} onClose={() => setQrItem(null)} />}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function QrDialog({ item, onClose }: { item: InventoryItemRow; onClose: () => void }) {
+  // window is only read in the browser, and this component only ever
+  // mounts from a click handler — but the page is server-rendered, so
+  // guard anyway rather than crashing the whole route.
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+
+  return (
+    <div className="inv-modal" role="dialog" aria-modal="true" aria-label={`QR code for ${item.serial}`} onClick={onClose}>
+      <div className="inv-modal__panel" onClick={(e) => e.stopPropagation()}>
+        <QrCode value={itemUrl(origin, item.serial)} size={200} />
+        <p className="inv-modal__serial">{item.serial}</p>
+        <p className="inv-modal__name">{item.name}</p>
+        <p className="inv-modal__hint">Any phone camera opens this item. The in-app scanner can check it in or out.</p>
+        <div className="content-block__actions">
+          <Link
+            className="btn-small btn-small--primary"
+            href={`/dashboard/inventory/labels?ids=${item.id}`}
+            target="_blank"
+            rel="noopener"
+          >
+            <i className="fa-solid fa-print" aria-hidden="true" /> Print label
+          </Link>
+          <Link className="btn-small" href={`/dashboard/inventory/item/${encodeURIComponent(item.serial)}`}>
+            Open item
+          </Link>
+          <button className="btn-small" onClick={onClose}>
+            Close
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -261,11 +506,11 @@ export default function InventoryClient({ initial, canEdit }: { initial: Invento
 function CheckoutInline({
   onConfirm,
   onCancel,
-  isPending
+  busy
 }: {
   onConfirm: (assignedTo: string) => void;
   onCancel: () => void;
-  isPending: boolean;
+  busy: boolean;
 }) {
   const [name, setName] = useState("");
   return (
@@ -276,63 +521,161 @@ function CheckoutInline({
         placeholder="Checked out to…"
         value={name}
         onChange={(e) => setName(e.target.value)}
+        autoFocus
       />
-      <button className="btn-small btn-small--primary" disabled={isPending || !name.trim()} onClick={() => onConfirm(name)}>
+      <button className="btn-small btn-small--primary" disabled={busy || !name.trim()} onClick={() => onConfirm(name)}>
         Confirm
       </button>
-      <button className="btn-small" disabled={isPending} onClick={onCancel}>
+      <button className="btn-small" disabled={busy} onClick={onCancel}>
         Cancel
       </button>
     </span>
   );
 }
 
-function InventoryItemForm({
+function ItemForm({
+  mode,
   initial,
   onSubmit,
   onCancel,
-  isPending
+  busy
 }: {
+  mode: "create" | "edit";
   initial?: InventoryItemRow;
-  onSubmit: (input: InventoryItemInput) => void;
+  onSubmit: (form: FormState) => void;
   onCancel: () => void;
-  isPending: boolean;
+  busy: boolean;
 }) {
-  const [name, setName] = useState(initial?.name ?? "");
-  const [category, setCategory] = useState(initial?.category ?? "");
-  const [sku, setSku] = useState(initial?.sku ?? "");
-  const [quantity, setQuantity] = useState(String(initial?.quantity ?? 1));
-  const [condition, setCondition] = useState(initial?.condition ?? "");
-  const [location, setLocation] = useState(initial?.location ?? "");
-  const [assignedTo, setAssignedTo] = useState(initial?.assignedTo ?? "");
-  const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [form, setForm] = useState<FormState>(() =>
+    initial
+      ? {
+          serial: initial.serial,
+          name: initial.name,
+          category: initial.category ?? "",
+          sku: initial.sku ?? "",
+          howMany: String(initial.quantity),
+          tagEach: false,
+          condition: initial.condition ?? "",
+          location: initial.location ?? "",
+          assignedTo: initial.assignedTo ?? "",
+          notes: initial.notes ?? ""
+        }
+      : EMPTY_FORM
+  );
+
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
+
+  const howMany = Math.max(1, Math.trunc(Number(form.howMany) || 1));
+  const normalized = normalizeSerial(form.serial);
+
+  // Show the actual run before it is created. Assigning a block of
+  // numbers is the moment most likely to go wrong, and the fix is
+  // cheapest before the labels are printed and stuck on things.
+  const preview =
+    mode === "create" && form.tagEach && howMany > 1 && normalized ? expandSerialBase(normalized, Math.min(howMany, 4)) : null;
 
   return (
-    <div className="content-box__edit" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "0.6rem" }}>
-      <input className="form-input" placeholder="Item name" value={name} onChange={(e) => setName(e.target.value)} />
-      <input className="form-input" placeholder="Category, e.g. Uniform, Equipment" value={category} onChange={(e) => setCategory(e.target.value)} />
-      <input className="form-input" placeholder="SKU (optional)" value={sku} onChange={(e) => setSku(e.target.value)} />
-      <input className="form-input" placeholder="Quantity" type="number" min={0} value={quantity} onChange={(e) => setQuantity(e.target.value)} />
-      <input className="form-input" placeholder="Condition, e.g. new/good/worn" value={condition} onChange={(e) => setCondition(e.target.value)} />
-      <input className="form-input" placeholder="Storage location" value={location} onChange={(e) => setLocation(e.target.value)} />
-      <input className="form-input" placeholder="Currently assigned to (optional)" value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)} />
-      <textarea
-        className="form-input"
-        style={{ gridColumn: "1 / -1" }}
-        rows={2}
-        placeholder="Notes (optional)"
-        value={notes}
-        onChange={(e) => setNotes(e.target.value)}
-      />
-      <div className="content-block__actions" style={{ gridColumn: "1 / -1" }}>
-        <button
-          className="btn-small btn-small--primary"
-          disabled={isPending || !name.trim()}
-          onClick={() => onSubmit({ name, category, sku, quantity: Number(quantity) || 0, condition, location, assignedTo, notes })}
-        >
-          Save
+    <div className="inv-form">
+      <div className="inv-form__grid">
+        <label className="inv-form__field inv-form__field--wide">
+          <span className="inv-form__label">Item name</span>
+          <input className="form-input" placeholder="e.g. Beret, ceremonial rifle" value={form.name} onChange={(e) => set("name", e.target.value)} />
+        </label>
+
+        <label className="inv-form__field">
+          <span className="inv-form__label">Category</span>
+          <input className="form-input" placeholder="Uniform, Equipment…" value={form.category} onChange={(e) => set("category", e.target.value)} />
+        </label>
+
+        <label className="inv-form__field">
+          <span className="inv-form__label">
+            Serial number <span className="inv-form__optional">optional</span>
+          </span>
+          <input
+            className="form-input inv-form__serial"
+            placeholder={mode === "create" ? `Auto — ${SERIAL_PREFIX}-000123` : "Serial"}
+            value={form.serial}
+            onChange={(e) => set("serial", e.target.value)}
+            spellCheck={false}
+            autoComplete="off"
+          />
+          <span className="inv-form__hint">
+            {mode === "create"
+              ? "Leave blank for the next number. Type one to assign a specific tag."
+              : "Changing this makes the printed label wrong — reprint it."}
+          </span>
+        </label>
+
+        <label className="inv-form__field">
+          <span className="inv-form__label">{form.tagEach ? "How many items" : "Quantity"}</span>
+          <input
+            className="form-input"
+            type="number"
+            min={mode === "create" ? 1 : 0}
+            max={form.tagEach ? 100 : undefined}
+            value={form.howMany}
+            onChange={(e) => set("howMany", e.target.value)}
+          />
+        </label>
+
+        {mode === "create" && (
+          <label className="inv-form__field inv-form__check">
+            <input type="checkbox" checked={form.tagEach} onChange={(e) => set("tagEach", e.target.checked)} />
+            <span>
+              <strong>Tag each one separately</strong>
+              <span className="inv-form__hint">
+                {form.tagEach
+                  ? `Creates ${howMany} row${howMany === 1 ? "" : "s"}, each with its own serial and label.`
+                  : "Off: one row, one serial for the whole lot. Use for bulk stock like insignia."}
+              </span>
+            </span>
+          </label>
+        )}
+
+        <label className="inv-form__field">
+          <span className="inv-form__label">SKU / model</span>
+          <input className="form-input" placeholder="Shared by every copy" value={form.sku} onChange={(e) => set("sku", e.target.value)} />
+        </label>
+
+        <label className="inv-form__field">
+          <span className="inv-form__label">Condition</span>
+          <input className="form-input" placeholder="new / good / worn" value={form.condition} onChange={(e) => set("condition", e.target.value)} />
+        </label>
+
+        <label className="inv-form__field">
+          <span className="inv-form__label">Storage location</span>
+          <input className="form-input" placeholder="Supply room, cage 2" value={form.location} onChange={(e) => set("location", e.target.value)} />
+        </label>
+
+        <label className="inv-form__field">
+          <span className="inv-form__label">Currently with</span>
+          <input className="form-input" placeholder="Optional" value={form.assignedTo} onChange={(e) => set("assignedTo", e.target.value)} />
+        </label>
+
+        <label className="inv-form__field inv-form__field--full">
+          <span className="inv-form__label">Notes</span>
+          <textarea className="form-input" rows={2} value={form.notes} onChange={(e) => set("notes", e.target.value)} />
+        </label>
+      </div>
+
+      {preview && (
+        <p className="inv-form__preview">
+          Will create{" "}
+          {preview.map((serial, i) => (
+            <span key={serial}>
+              {i > 0 && ", "}
+              <code>{serial}</code>
+            </span>
+          ))}
+          {howMany > preview.length ? ` … and ${howMany - preview.length} more` : ""}
+        </p>
+      )}
+
+      <div className="content-block__actions">
+        <button className="btn-small btn-small--primary" disabled={busy || !form.name.trim()} onClick={() => onSubmit(form)}>
+          {mode === "create" ? (form.tagEach && howMany > 1 ? `Add ${howMany} items` : "Add item") : "Save"}
         </button>
-        <button className="btn-small" disabled={isPending} onClick={onCancel}>
+        <button className="btn-small" disabled={busy} onClick={onCancel}>
           Cancel
         </button>
       </div>

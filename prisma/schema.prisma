@@ -58,6 +58,7 @@ model User {
   flightEvaluations     FlightEvaluation[]    @relation("FlightEvaluationAuthor")
   cadetComments         CadetComment[]        @relation("CadetCommentAuthor")
   eventSheets           EventSheet[]          @relation("EventSheetAuthor")
+  financeRequests       FinanceRequest[]      @relation("FinanceRequestRequester")
 
   @@index([status])
 }
@@ -244,9 +245,20 @@ model OpsOrderStatus {
   uniformOfTheDay String?
   ptDay           String?
   ptDetails       String?
+  // The three honorCode* columns are the ORIGINAL single-recitation
+  // fields. They are kept, and kept in sync with the first entry of
+  // `memoryWork`, so a rollback to the previous deploy still finds the
+  // honor code where it expects it.
   honorCode       String?
   honorCodeTitle  String?
   honorCodeLead   String?
+  // Every recitation the unit drills, as an ordered array of
+  // { id, title, lead, body } — see lib/memory-work.ts. A JSON column
+  // rather than a table because it is a short hand-maintained list, read
+  // and written whole, by exactly one page. Null on rows written before
+  // this column existed; normalizeMemoryWork() falls back to the
+  // honorCode* fields above so nothing a unit typed is lost.
+  memoryWork      Json?
   updatedBy       String?
   updatedAt       DateTime @updatedAt
 }
@@ -305,8 +317,23 @@ model EventAttendance {
 // (Logistics/Supply's day-to-day workflow); `assignedTo` records who an
 // item is currently checked out to (free text — a cadet name, flight, or
 // RosterEntry id).
+//
+// `serial` is the unit's asset tag — the number printed on the QR label
+// stuck to the physical item, and the thing the in-app scanner looks up.
+// It is REQUIRED and UNIQUE: every row gets one at creation, either
+// drawn from the `inventory_serial_seq` Postgres sequence or typed in by
+// hand when supply wants a specific number (an inherited AFJROTC tag, a
+// manufacturer serial, a rifle number). `serialAssigned` records which
+// of those two it was, so a hand-assigned number is never mistaken for
+// one this app handed out. See lib/serial.ts for the format.
+//
+// `sku` is unchanged and still means what it did — a *model* identifier
+// shared by every copy of an item ("beret, 7 1/4"). `serial` identifies
+// one physical copy. Both can be set on the same row.
 model InventoryItem {
   id              String    @id @default(cuid())
+  serial          String    @unique
+  serialAssigned  Boolean   @default(false) // true = hand-assigned, false = from the sequence
   name            String
   category        String?
   sku             String?
@@ -644,6 +671,46 @@ model StaffEvaluation {
   evaluator User @relation(fields: [evaluatorId], references: [id], onDelete: Cascade)
 
   @@index([evaluatorId])
+  @@index([createdAt])
+}
+
+// FinanceRequest = the purchase request a cadet sends to the Finance
+// Officer: what they want to buy, how many, roughly what it costs, and
+// what it is for.
+//
+// `cadetName` is stored as free text even though `requesterId` already
+// points at a User. The two are not the same fact — the account is who
+// submitted it, the name is who the request is FOR, and a department
+// head submitting on behalf of a cadet is normal. It is prefilled from
+// the account and left editable for exactly that case.
+//
+// `department` is a snapshot of the requesting department's name, not a
+// foreign key to Role. A role can be renamed or a cadet can move
+// departments, and neither should silently rewrite what a submitted
+// request said at the time it was made.
+//
+// MONEY IS STORED AS INTEGER CENTS, never a float: 7 × $19.99 in
+// floating point is $139.92999999999998. Cents are exact, and the only
+// cost is formatting at the edges. See lib/money.ts.
+//
+// Nullable: `department` and `costPerItemCents`. The unit's form marks
+// only item, quantity and intended use as required — a cadet who does
+// not yet know the price should still be able to file the request and
+// let Finance price it.
+model FinanceRequest {
+  id               String   @id @default(cuid())
+  requesterId      String
+  cadetName        String
+  department       String?
+  item             String
+  quantity         Int
+  costPerItemCents Int?
+  intendedUse      String
+  createdAt        DateTime @default(now())
+
+  requester User @relation("FinanceRequestRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+
+  @@index([requesterId])
   @@index([createdAt])
 }
 

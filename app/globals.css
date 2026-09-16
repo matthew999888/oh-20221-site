@@ -2520,10 +2520,15 @@ a {
   margin: 0.5rem 0 1.25rem;
 }
 
+/* White, not --ohio-blue-light. That blue is #2649ac, which against the
+   #111835 card measures 2.18:1 — below the 4.5:1 floor and unreadable on
+   a classroom projector, which is where this text is actually used.
+   White measures 15.6:1. The unit palette stays intact everywhere it
+   passes; this is the one place it was failing the thing it exists for. */
 .honor-code {
   font-size: 1.5rem;
   line-height: 2.4;
-  color: var(--ohio-blue-light);
+  color: var(--text-100);
   font-weight: 600;
   word-spacing: 0.3em;
 }
@@ -2532,11 +2537,63 @@ a {
   align-items: flex-end;
   margin: 0 0.15em;
 }
+/* The blanks stay purple rather than going white with the words: a blank
+   is a prompt to recite, not a word, and at 5.8:1 it is clearly visible
+   while still reading as a different kind of mark. */
 .honor-code__blank {
   display: inline-block;
-  border-bottom: 3px solid var(--ohio-blue-light);
+  border-bottom: 3px solid var(--purple-300);
   height: 1px;
   margin: 0 0.05em 0.1em;
+}
+
+/* Which recitation is showing. Sits above the title because it changes
+   what the title says — a control that reads as a caption for the thing
+   below it, not a footnote to the thing above. */
+.oo-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  justify-content: center;
+  margin-bottom: 1rem;
+}
+.oo-picker__option {
+  padding: 0.35rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid rgba(200, 205, 214, 0.28);
+  background: transparent;
+  color: var(--text-200);
+  font-family: var(--font-ui);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.oo-picker__option:hover {
+  border-color: var(--purple-400);
+  color: var(--text-100);
+}
+.oo-picker__option.is-active {
+  border-color: var(--purple-400);
+  background: rgba(139, 92, 200, 0.22);
+  color: var(--text-100);
+  font-weight: 600;
+}
+
+.oo-picker-edit {
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px dashed rgba(200, 205, 214, 0.2);
+}
+.oo-picker-edit__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  justify-content: center;
+  margin-top: 0.5rem;
+}
+.oo-picker-edit__hint {
+  font-size: 0.78rem;
+  color: var(--text-400);
 }
 
 .oo-difficulty {
@@ -2580,8 +2637,12 @@ a {
 .oo-status-box__value--orange {
   color: #e8912b;
 }
+/* --status-success (#1e7a4a) is a fill colour, meant to sit behind white
+   text — as foreground on the dark card it measures 3.27:1, which only
+   clears AA because this text is large. Lightened to 9.99:1 so it holds
+   up projected, same as the uniform call-out beside it. */
 .oo-status-box__value--green {
-  color: var(--status-success);
+  color: #4ade80;
 }
 .oo-status-box__sub {
   color: var(--text-300);
@@ -3864,4 +3925,686 @@ a.pnav__link:hover {
 .trk-filters .form-input,
 .fe-filters .form-input {
   min-width: 9rem;
+}
+
+/* =====================================================================
+   Logistics — serialized property book, QR scanning, printable labels
+   ---------------------------------------------------------------------
+   Three surfaces share this block: the property book table, the scanner
+   panel, and the label sheet. They sit together because the label sheet
+   is the only part of the app that prints in INCHES rather than pixels,
+   and the reason why belongs next to the rules that do it.
+===================================================================== */
+
+.inv-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  margin: 0.75rem 0 1rem;
+  font-family: var(--font-ui);
+  font-size: 0.78rem;
+  color: var(--text-300);
+}
+
+.inv-summary__stat strong {
+  color: var(--text-100);
+  font-size: 1rem;
+  margin-right: 0.25rem;
+}
+
+.inv-summary__stat--muted code {
+  font-size: 0.72rem;
+  color: var(--purple-300);
+}
+
+.inv-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.5rem;
+}
+
+.inv-toolbar__search {
+  flex: 1 1 16rem;
+  min-width: 12rem;
+}
+
+.inv-toolbar__filter {
+  width: auto;
+  flex: 0 0 auto;
+}
+
+.inv-flash {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  padding: 0.5rem 0.7rem;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--text-200);
+  border: 1px solid rgba(139, 92, 200, 0.4);
+  border-radius: 0.45rem;
+  background: rgba(139, 92, 200, 0.1);
+}
+
+.inv-flash__dismiss {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  color: var(--text-300);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* --- Property book table --------------------------------------------- */
+
+.inv-table__pick {
+  width: 2.25rem;
+  text-align: center;
+}
+
+.inv-table tbody tr.is-selected {
+  background: rgba(139, 92, 200, 0.12);
+}
+
+.inv-serial {
+  font-family: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, monospace;
+  font-size: 0.8rem;
+  letter-spacing: 0.02em;
+  color: var(--purple-300);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.inv-serial:hover {
+  text-decoration: underline;
+}
+
+.inv-serial__tag {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.3rem;
+  border-radius: 0.25rem;
+  border: 1px solid rgba(200, 205, 214, 0.3);
+  font-size: 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-300);
+}
+
+/* --- Add / edit form -------------------------------------------------- */
+
+.inv-form-box {
+  margin-top: 1rem;
+}
+
+.inv-form__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.75rem 0.9rem;
+}
+
+.inv-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.inv-form__field--wide {
+  grid-column: span 2;
+}
+
+.inv-form__field--full {
+  grid-column: 1 / -1;
+}
+
+.inv-form__label {
+  font-family: var(--font-ui);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-300);
+}
+
+.inv-form__optional {
+  text-transform: none;
+  letter-spacing: 0;
+  opacity: 0.65;
+}
+
+.inv-form__hint {
+  font-size: 0.68rem;
+  line-height: 1.4;
+  color: var(--text-400);
+}
+
+.inv-form__serial {
+  font-family: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, monospace;
+  letter-spacing: 0.03em;
+}
+
+.inv-form__check {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding-top: 1.1rem;
+}
+
+.inv-form__check > span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.78rem;
+  color: var(--text-200);
+}
+
+.inv-form__preview {
+  margin-top: 0.75rem;
+  font-size: 0.75rem;
+  color: var(--text-300);
+}
+
+.inv-form__preview code {
+  font-size: 0.75rem;
+  color: var(--purple-300);
+}
+
+/* --- QR modal --------------------------------------------------------- */
+
+.inv-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: rgba(7, 9, 26, 0.78);
+}
+
+.inv-modal__panel {
+  width: min(22rem, 100%);
+  padding: 1.25rem;
+  text-align: center;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(139, 92, 200, 0.35);
+  background: var(--bg-modal);
+}
+
+.inv-modal__panel svg {
+  border-radius: 0.4rem;
+}
+
+.inv-modal__serial {
+  margin-top: 0.75rem;
+  font-family: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, monospace;
+  font-size: 0.95rem;
+  color: var(--text-100);
+}
+
+.inv-modal__name {
+  font-size: 0.85rem;
+  color: var(--text-200);
+}
+
+.inv-modal__hint {
+  margin: 0.5rem 0 0.9rem;
+  font-size: 0.7rem;
+  line-height: 1.45;
+  color: var(--text-400);
+}
+
+.inv-modal__panel .content-block__actions {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+/* --- Scanner ---------------------------------------------------------- */
+
+.scan {
+  margin-top: 1rem;
+  padding: 1rem;
+  border-radius: 0.7rem;
+  border: 1px solid rgba(139, 92, 200, 0.35);
+  background: var(--bg-card);
+}
+
+.scan__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.scan__title {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  color: var(--text-100);
+}
+
+.scan__hint {
+  margin-top: 0.2rem;
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--text-300);
+  max-width: 42ch;
+}
+
+.scan__modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.85rem 0 0.6rem;
+}
+
+.scan__mode {
+  padding: 0.35rem 0.7rem;
+  border-radius: 0.4rem;
+  border: 1px solid rgba(200, 205, 214, 0.25);
+  background: transparent;
+  color: var(--text-200);
+  font-family: var(--font-ui);
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
+.scan__mode:hover {
+  border-color: rgba(139, 92, 200, 0.6);
+}
+
+.scan__mode.is-active {
+  border-color: var(--purple-400);
+  background: rgba(139, 92, 200, 0.2);
+  color: var(--text-100);
+}
+
+.scan__field {
+  display: block;
+  margin-bottom: 0.7rem;
+  max-width: 22rem;
+}
+
+.scan__label {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-family: var(--font-ui);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-300);
+}
+
+.scan__stage {
+  position: relative;
+  width: 100%;
+  max-width: 26rem;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 0.55rem;
+  background: #000;
+}
+
+.scan__video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* The decode canvas is a scratch buffer, never shown. display:none would
+   let some engines skip painting into it, so it is hidden by size. */
+.scan__canvas {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.scan__overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  padding: 1rem;
+  text-align: center;
+  background: rgba(7, 9, 26, 0.85);
+}
+
+.scan__overlay-text {
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--text-200);
+  max-width: 30ch;
+}
+
+.scan__reticle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 58%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: 2px solid rgba(170, 131, 219, 0.9);
+  border-radius: 0.5rem;
+}
+
+.scan__stop {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+}
+
+.scan__manual {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.8rem;
+  max-width: 30rem;
+}
+
+.scan__manual .form-input {
+  flex: 1 1 12rem;
+  font-family: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, monospace;
+}
+
+.scan__warn {
+  margin-top: 0.4rem;
+  font-size: 0.72rem;
+  color: var(--ohio-red-light);
+}
+
+.scan__log {
+  list-style: none;
+  margin: 0.9rem 0 0;
+  padding: 0;
+  max-height: 15rem;
+  overflow-y: auto;
+  border-top: 1px solid rgba(200, 205, 214, 0.12);
+}
+
+.scan__entry {
+  display: grid;
+  grid-template-columns: minmax(6rem, 1fr) auto;
+  gap: 0.1rem 0.6rem;
+  padding: 0.45rem 0.1rem 0.45rem 0.6rem;
+  border-bottom: 1px solid rgba(200, 205, 214, 0.08);
+  border-left: 3px solid transparent;
+  font-size: 0.76rem;
+}
+
+.scan__entry--ok {
+  border-left-color: var(--status-success);
+}
+
+.scan__entry--warn {
+  border-left-color: #b78a12;
+}
+
+.scan__entry--error {
+  border-left-color: var(--ohio-red-light);
+}
+
+.scan__entry-name {
+  color: var(--text-100);
+}
+
+.scan__entry-serial {
+  font-family: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, monospace;
+  font-size: 0.7rem;
+  color: var(--text-400);
+  text-align: right;
+}
+
+.scan__entry-detail {
+  grid-column: 1 / -1;
+  font-size: 0.72rem;
+  color: var(--text-300);
+}
+
+/* --- Item detail ------------------------------------------------------ */
+
+.inv-detail__back {
+  margin-bottom: 0.75rem;
+  font-size: 0.78rem;
+}
+
+.inv-detail__back a {
+  color: var(--text-300);
+  text-decoration: none;
+}
+
+.inv-detail__back a:hover {
+  color: var(--purple-300);
+}
+
+.inv-detail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  align-items: flex-start;
+}
+
+.inv-detail__qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.9rem;
+  border-radius: 0.6rem;
+  border: 1px solid rgba(200, 205, 214, 0.15);
+  background: var(--bg-card);
+}
+
+.inv-detail__qr svg {
+  border-radius: 0.3rem;
+}
+
+.inv-detail__serial {
+  font-family: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, monospace;
+  font-size: 0.9rem;
+  color: var(--text-100);
+}
+
+.inv-detail__body {
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+
+.inv-detail__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.8rem 1.2rem;
+  margin: 1rem 0;
+}
+
+.inv-detail__fact dt {
+  font-family: var(--font-ui);
+  font-size: 0.66rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-400);
+}
+
+.inv-detail__fact dd {
+  margin-top: 0.15rem;
+  font-size: 0.85rem;
+  color: var(--text-200);
+}
+
+.inv-detail__fact dd.is-strong {
+  color: var(--text-100);
+  font-weight: 600;
+}
+
+.inv-detail__notes {
+  margin: 0.5rem 0 1rem;
+  font-size: 0.82rem;
+  line-height: 1.6;
+  color: var(--text-200);
+}
+
+.inv-detail__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.inv-history {
+  list-style: none;
+  margin: 0.6rem 0 0;
+  padding: 0;
+}
+
+.inv-history__row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 0.3rem 1rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid rgba(200, 205, 214, 0.1);
+  font-size: 0.78rem;
+  color: var(--text-200);
+}
+
+.inv-history__who {
+  color: var(--text-300);
+}
+
+.inv-history__when {
+  color: var(--text-400);
+  white-space: nowrap;
+}
+
+@media (max-width: 40rem) {
+  .inv-history__row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* =====================================================================
+   Purchase requests — the cadet form and the Finance Officer's queue
+===================================================================== */
+
+/* The required marker. Red on its own would be the only thing carrying
+   the meaning, so every field it appears on is also marked up with
+   `required` semantics and gets an inline .field-error when it fails —
+   colour is the reminder, not the message. */
+.req-mark {
+  color: var(--ohio-red-light);
+  font-weight: 700;
+}
+
+/* .print-field styles input and textarea but predates any form here
+   having a dropdown. Matched to the same underline treatment so the
+   department select does not read as a different kind of control. */
+.print-field select.print-select {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid #333;
+  border-radius: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 1rem;
+  padding: 0.25rem 0.1rem;
+  color: #111;
+}
+
+.print-field select.print-select:focus {
+  outline: 2px solid var(--ohio-blue-light, #2649ac);
+}
+
+.print-estimate {
+  margin-top: 0.4rem;
+  font-size: 0.85rem;
+  color: #333;
+}
+
+.print-estimate strong {
+  font-variant-numeric: tabular-nums;
+}
+
+/* .print-row is a three-column grid; these two-up rows would leave a
+   third of the sheet empty. */
+.print-row--two {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+@media (max-width: 700px) {
+  .print-row--two {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* The signature block belongs on the paper copy, where somebody has to
+   sign it, and nowhere else — on screen it is two inputs that do
+   nothing. */
+.print-only {
+  display: none;
+}
+
+@media print {
+  .print-only {
+    display: grid;
+  }
+}
+
+/* --- Finance queue ---------------------------------------------------- */
+
+.fin-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45rem;
+}
+
+.fin-item__chevron {
+  font-size: 0.65rem;
+  color: var(--text-400);
+}
+
+/* Collapsed to one line: the reason is the longest field on the form and
+   would otherwise set the row height for the entire table. */
+.fin-reason {
+  margin-top: 0.2rem;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--text-300);
+  max-width: 46ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fin-reason.is-open {
+  white-space: normal;
+  overflow: visible;
+}
+
+.fin-unpriced {
+  font-size: 0.72rem;
+  color: var(--text-400);
+  font-style: italic;
+}
+
+/* Printing the queue is how it goes to an instructor for a signature, so
+   every reason has to be on the page — not just the one row that
+   happened to be expanded on screen. */
+@media print {
+  .fin-reason {
+    white-space: normal;
+    overflow: visible;
+    max-width: none;
+    color: #333;
+  }
+
+  .fin-item__chevron {
+    display: none;
+  }
 }
