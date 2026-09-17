@@ -47,13 +47,12 @@ export const NAV_SECTIONS: NavSection[] = [
       // Admin -> Website.
     ]
   },
-  {
-    label: "Org Pages",
-    items: [
-      { href: "/dept", label: "Departments", icon: "fa-solid fa-sitemap", page: "dashboard" },
-      { href: "/ldr", label: "Teams & Activities", icon: "fa-solid fa-flag", page: "dashboard" }
-    ]
-  },
+  // "Org Pages" is no longer listed here. Departments moved into the
+  // portal at /dashboard/departments/[slug] and are rendered as a
+  // dropdown by DashboardShell, because the list comes from the Role
+  // table rather than from this static file. The Teams & Activities
+  // (LDR) pages were removed; the LDR roles, the "ldr" event category
+  // and the ops order's LDR Schedule panel all stay.
   {
     label: "Unit Management",
     items: [

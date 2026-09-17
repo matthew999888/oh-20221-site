@@ -19,7 +19,8 @@ export default async function PersonnelPage() {
     flight: e.flight,
     rank: e.rank,
     positionTitle: e.positionTitle,
-    active: e.active
+    active: e.active,
+    email: e.email
   }));
 
   return <PersonnelClient initial={initial} />;

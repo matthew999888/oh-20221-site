@@ -13,7 +13,20 @@ export type RosterEntryInput = {
   rank: string;
   positionTitle: string;
   active: boolean;
+  /** Contact email. Blank is fine — most of the roster has none. */
+  email: string;
 };
+
+/**
+ * Lower-cased and trimmed, or null when blank. Not validated beyond
+ * shape: staff paste district addresses, parent addresses and the
+ * occasional typo, and rejecting an address that looks odd is worse
+ * than storing what they meant to type.
+ */
+function normalizeEmail(raw: string): string | null {
+  const value = raw.trim().toLowerCase();
+  return value || null;
+}
 
 function revalidateRosterPages() {
   revalidatePath("/dashboard/personnel");
@@ -32,7 +45,8 @@ export async function createRosterEntry(data: RosterEntryInput) {
       flight: data.flight.trim() || null,
       rank: data.rank.trim() || null,
       positionTitle: data.positionTitle.trim() || null,
-      active: data.active
+      active: data.active,
+      email: normalizeEmail(data.email)
     }
   });
 
@@ -53,7 +67,8 @@ export async function updateRosterEntry(id: string, data: RosterEntryInput) {
       flight: data.flight.trim() || null,
       rank: data.rank.trim() || null,
       positionTitle: data.positionTitle.trim() || null,
-      active: data.active
+      active: data.active,
+      email: normalizeEmail(data.email)
     }
   });
 

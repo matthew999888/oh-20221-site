@@ -50,6 +50,9 @@ export default async function RosterPage() {
                   <th>Grade</th>
                   <th>Flight</th>
                   <th>Position</th>
+                  {/* Portal-only. The public roster at /roster does not
+                      select this column at all. */}
+                  <th>Email</th>
                 </tr>
               </thead>
               <tbody>
@@ -60,6 +63,7 @@ export default async function RosterPage() {
                     <td>{c.grade ?? "—"}</td>
                     <td>{c.flight ?? "—"}</td>
                     <td>{c.positionTitle ?? "—"}</td>
+                    <td>{c.email ? <a href={`mailto:${c.email}`} className="pers-email">{c.email}</a> : "—"}</td>
                   </tr>
                 ))}
               </tbody>

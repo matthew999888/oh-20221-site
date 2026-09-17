@@ -5,6 +5,7 @@ import { canEdit } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import OpsOrderClient from "./OpsOrderClient";
 import { normalizeMemoryWork } from "@/lib/memory-work";
+import { getContentBlock } from "@/lib/content-blocks";
 
 function startOfWeek(d: Date) {
   const day = d.getDay(); // 0 = Sunday
@@ -27,7 +28,7 @@ export default async function OpsOrderPage() {
   const twoWeeksOut = new Date(now);
   twoWeeksOut.setDate(twoWeeksOut.getDate() + 14);
 
-  const [status, upcomingEvents, ldrThisWeek, staffMessages] = await Promise.all([
+  const [status, upcomingEvents, ldrThisWeek, announcements] = await Promise.all([
     prisma.opsOrderStatus.findUnique({ where: { id: "singleton" } }),
     prisma.calendarEvent.findMany({
       where: { startsAt: { gte: now, lte: twoWeeksOut } },
@@ -41,10 +42,16 @@ export default async function OpsOrderPage() {
       },
       orderBy: { startsAt: "asc" }
     }),
-    prisma.announcement.findMany({
-      where: { ldrSlug: null, publishAt: { lte: now } },
-      orderBy: [{ pinned: "desc" }, { publishAt: "desc" }],
-      take: 5
+    // Straight from /dashboard/announcements.
+    //
+    // This panel used to read the `Announcement` table, which nothing in
+    // the dashboard writes — the Announcements page edits a ContentBlock
+    // and its ordered boxes. So staff would post a notice, see it on the
+    // Announcements page, and never see it reach the Operations Order.
+    // Same source now, same order staff arranged them in.
+    getContentBlock("announcements", {
+      title: "Announcements",
+      description: "Unit-wide notices and updates. Editors can add, reorder, and remove sections below."
     })
   ]);
 
@@ -76,11 +83,10 @@ export default async function OpsOrderPage() {
         startsAt: e.startsAt.toISOString(),
         location: e.location
       }))}
-      staffMessages={staffMessages.map((a) => ({
-        id: a.id,
-        title: a.title,
-        body: a.body,
-        publishAt: a.publishAt.toISOString()
+      staffMessages={announcements.boxes.map((b) => ({
+        id: b.id,
+        title: b.title,
+        body: b.body
       }))}
     />
   );

@@ -18,6 +18,7 @@ export type PersonnelRosterEntry = {
   rank: string | null;
   positionTitle: string | null;
   active: boolean;
+  email: string | null;
 };
 
 export default function PersonnelClient({ initial }: { initial: PersonnelRosterEntry[] }) {
@@ -110,6 +111,7 @@ export default function PersonnelClient({ initial }: { initial: PersonnelRosterE
               <th>Grade</th>
               <th>Flight</th>
               <th>Position</th>
+              <th>Email</th>
               <th>Active</th>
               <th>Actions</th>
             </tr>
@@ -117,7 +119,7 @@ export default function PersonnelClient({ initial }: { initial: PersonnelRosterE
           <tbody>
             {filtered.length === 0 && !composing && (
               <tr>
-                <td colSpan={7} className="content-block__empty">
+                <td colSpan={8} className="content-block__empty">
                   No cadets match this filter.
                 </td>
               </tr>
@@ -126,7 +128,7 @@ export default function PersonnelClient({ initial }: { initial: PersonnelRosterE
             {filtered.map((e) =>
               editingId === e.id ? (
                 <tr key={e.id}>
-                  <td colSpan={7}>
+                  <td colSpan={8}>
                     <RosterEntryForm
                       initial={e}
                       onCancel={() => setEditingId(null)}
@@ -144,6 +146,15 @@ export default function PersonnelClient({ initial }: { initial: PersonnelRosterE
                   <td>{e.grade ?? "—"}</td>
                   <td>{e.flight ?? "—"}</td>
                   <td>{e.positionTitle ?? "—"}</td>
+                  <td>
+                    {e.email ? (
+                      <a href={`mailto:${e.email}`} className="pers-email">
+                        {e.email}
+                      </a>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
                   <td>{e.active ? "Yes" : "No"}</td>
                   <td>
                     <div className="content-box__controls">
@@ -190,6 +201,7 @@ function RosterEntryForm({
   const [flight, setFlight] = useState(initial?.flight ?? "");
   const [rank, setRank] = useState(initial?.rank ?? "");
   const [positionTitle, setPositionTitle] = useState(initial?.positionTitle ?? "");
+  const [email, setEmail] = useState(initial?.email ?? "");
   const [active, setActive] = useState(initial?.active ?? true);
 
   return (
@@ -213,6 +225,15 @@ function RosterEntryForm({
         value={positionTitle}
         onChange={(e) => setPositionTitle(e.target.value)}
       />
+      <input
+        className="form-input"
+        type="email"
+        placeholder="Email (optional)"
+        autoComplete="off"
+        spellCheck={false}
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+      />
       <label className="role-chip" style={{ cursor: "pointer" }}>
         <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
         Active
@@ -229,7 +250,8 @@ function RosterEntryForm({
               flight,
               rank,
               positionTitle,
-              active
+              active,
+              email
             })
           }
         >

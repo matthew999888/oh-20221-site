@@ -2,6 +2,7 @@ import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { listDepartmentRoles } from "@/lib/org";
 import DashboardShell from "@/components/dashboard/DashboardShell";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -15,14 +16,23 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     redirect("/waiting-approval");
   }
 
-  const roleRecords = await prisma.role.findMany({
-    where: { slug: { in: session.user.roles } },
-    select: { name: true }
-  });
+  // Same sidebar as /dashboard, so it needs the same department list.
+  const [roleRecords, departments] = await Promise.all([
+    prisma.role.findMany({
+      where: { slug: { in: session.user.roles } },
+      select: { name: true }
+    }),
+    listDepartmentRoles()
+  ]);
   const roleLabel = roleRecords.map((r) => r.name).join(", ") || "Cadet";
 
   return (
-    <DashboardShell roles={session.user.roles} name={session.user.name ?? "Cadet"} roleLabel={roleLabel}>
+    <DashboardShell
+      roles={session.user.roles}
+      name={session.user.name ?? "Cadet"}
+      roleLabel={roleLabel}
+      departments={departments.map((d) => ({ name: d.name, slug: d.slug }))}
+    >
       {children}
     </DashboardShell>
   );

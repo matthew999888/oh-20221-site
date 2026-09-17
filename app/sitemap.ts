@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 import { prisma } from "@/lib/prisma";
-import { listDepartmentRoles, listLdrRoles } from "@/lib/org";
+
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.loganjrotc.org";
 
@@ -26,19 +26,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${SITE_URL}/calendar`, changeFrequency: "weekly", priority: 0.8 },
     { url: `${SITE_URL}/gallery`, changeFrequency: "monthly", priority: 0.7 },
     { url: `${SITE_URL}/roster`, changeFrequency: "monthly", priority: 0.6 },
-    { url: `${SITE_URL}/dept`, changeFrequency: "monthly", priority: 0.5 },
-    { url: `${SITE_URL}/ldr`, changeFrequency: "monthly", priority: 0.5 },
     { url: `${SITE_URL}/privacy`, changeFrequency: "yearly", priority: 0.3 },
     { url: `${SITE_URL}/terms`, changeFrequency: "yearly", priority: 0.3 },
     { url: `${SITE_URL}/accessibility`, changeFrequency: "yearly", priority: 0.3 }
   ];
 
   try {
-    const [galleries, departments, ldrs] = await Promise.all([
-      prisma.gallery.findMany({ select: { id: true, updatedAt: true } }),
-      listDepartmentRoles(),
-      listLdrRoles()
-    ]);
+    // Department and LDR pages are no longer public: departments
+    // moved into the portal behind sign-in, and the LDR pages were
+    // removed. Listing either in the sitemap would be advertising URLs
+    // that now redirect to a login wall or 404.
+    const galleries = await prisma.gallery.findMany({ select: { id: true, updatedAt: true } });
 
     return [
       ...staticRoutes,
@@ -47,16 +45,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         lastModified: g.updatedAt,
         changeFrequency: "monthly" as const,
         priority: 0.5
-      })),
-      ...departments.map((d) => ({
-        url: `${SITE_URL}/dept/${d.slug}`,
-        changeFrequency: "monthly" as const,
-        priority: 0.4
-      })),
-      ...ldrs.map((l) => ({
-        url: `${SITE_URL}/ldr/${l.slug}`,
-        changeFrequency: "monthly" as const,
-        priority: 0.4
       }))
     ];
   } catch (err) {

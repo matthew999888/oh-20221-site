@@ -22,7 +22,7 @@ export async function updateDeptContentMeta(
   });
 
   await logActivity(session.user.id, "dept-content.updated", "ContentBlock", contentBlockId, { deptSlug });
-  revalidatePath(`/dept/${deptSlug}`);
+  revalidatePath(`/dashboard/departments/${deptSlug}`);
 }
 
 export async function createDeptContentBox(deptSlug: string, contentBlockId: string) {
@@ -44,7 +44,7 @@ export async function createDeptContentBox(deptSlug: string, contentBlockId: str
   });
 
   await logActivity(session.user.id, "dept-content-box.created", "ContentBlockBox", box.id, { deptSlug });
-  revalidatePath(`/dept/${deptSlug}`);
+  revalidatePath(`/dashboard/departments/${deptSlug}`);
   return box;
 }
 
@@ -61,7 +61,7 @@ export async function updateDeptContentBox(deptSlug: string, boxId: string, data
   });
 
   await logActivity(session.user.id, "dept-content-box.updated", "ContentBlockBox", boxId, { deptSlug });
-  revalidatePath(`/dept/${deptSlug}`);
+  revalidatePath(`/dashboard/departments/${deptSlug}`);
 }
 
 export async function deleteDeptContentBox(deptSlug: string, boxId: string) {
@@ -70,7 +70,7 @@ export async function deleteDeptContentBox(deptSlug: string, boxId: string) {
   await prisma.contentBlockBox.delete({ where: { id: boxId } });
 
   await logActivity(session.user.id, "dept-content-box.deleted", "ContentBlockBox", boxId, { deptSlug });
-  revalidatePath(`/dept/${deptSlug}`);
+  revalidatePath(`/dashboard/departments/${deptSlug}`);
 }
 
 export async function reorderDeptContentBoxes(deptSlug: string, orderedIds: string[]) {
@@ -81,5 +81,5 @@ export async function reorderDeptContentBoxes(deptSlug: string, orderedIds: stri
   );
 
   await logActivity(session.user.id, "dept-content-box.reordered", "ContentBlock", orderedIds[0] ?? "", { deptSlug });
-  revalidatePath(`/dept/${deptSlug}`);
+  revalidatePath(`/dashboard/departments/${deptSlug}`);
 }

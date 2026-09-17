@@ -55,7 +55,7 @@ function HonorCodeWord({ word, index, difficulty }: { word: string; index: numbe
 }
 
 type EventLite = { id: string; title: string; startsAt: string; location: string | null };
-type MessageLite = { id: string; title: string; body: string; publishAt: string };
+type MessageLite = { id: string; title: string; body: string };
 
 /* ---------------------------------------------------------------------
    Slide order

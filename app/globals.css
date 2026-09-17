@@ -4608,3 +4608,65 @@ a.pnav__link:hover {
     display: none;
   }
 }
+
+/* Cadet contact email in the portal roster tables. Portal-only — the
+   public roster never selects the column (see app/(site)/roster). */
+.pers-email {
+  color: var(--purple-300);
+  text-decoration: none;
+  font-size: 0.85rem;
+  word-break: break-all;
+}
+
+.pers-email:hover {
+  text-decoration: underline;
+}
+
+/* Sidebar "Departments" disclosure. A <button> rather than a link, so it
+   needs the link's own layout reset to sit flush with its siblings. */
+.dash-sidebar__disclosure {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dash-sidebar__chevron {
+  margin-left: auto;
+  font-size: 0.65rem;
+  opacity: 0.7;
+}
+
+.dash-sidebar__sublist {
+  list-style: none;
+  margin: 0.15rem 0 0.35rem;
+  padding: 0;
+  /* Indented to the depth of the parent link's icon, so the department
+     names line up under the label rather than under the icon. */
+  padding-left: 1.85rem;
+  border-left: 1px solid rgba(139, 92, 200, 0.25);
+  margin-left: 0.9rem;
+}
+
+.dash-sidebar__sublink {
+  display: block;
+  padding: 0.3rem 0.5rem;
+  border-radius: 0.35rem;
+  font-size: 0.82rem;
+  line-height: 1.3;
+  color: var(--text-300);
+  text-decoration: none;
+}
+
+.dash-sidebar__sublink:hover {
+  color: var(--text-100);
+  background: rgba(139, 92, 200, 0.12);
+}
+
+.dash-sidebar__sublink.is-active {
+  color: var(--text-100);
+  background: rgba(139, 92, 200, 0.22);
+  font-weight: 600;
+}

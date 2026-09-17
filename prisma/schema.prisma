@@ -213,6 +213,19 @@ model RosterEntry {
   positionTitle String?
   active      Boolean  @default(true)
 
+  // Contact email for the cadet. Deliberately separate from
+  // `user.email`: that is a portal login credential and only exists for
+  // cadets who registered an account, while most of the roster has no
+  // account at all. This is the address staff actually reach them on.
+  //
+  // NEVER rendered on the public roster at /roster. A student email
+  // address published on an open web page is a harvesting target, and
+  // the FERPA directory-information opt-out below governs the public
+  // listing — it is not consent to publish contact details. The public
+  // query selects columns explicitly so this one cannot leak by
+  // someone later adding a field to the render.
+  email       String?
+
   // FERPA directory-information opt-out (34 CFR § 99.37). A parent or
   // eligible student may refuse public disclosure of directory info; when
   // they do, staff set this true and the cadet is excluded from the
