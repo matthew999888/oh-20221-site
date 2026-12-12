@@ -34,7 +34,6 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/dashboard/promotion-scores", label: "Promotion Scores", icon: "fa-solid fa-chart-column", page: "promotion-scores" },
       { href: "/dashboard/promotions/manage", label: "Promotion Test Builder", icon: "fa-solid fa-pen-to-square", page: "promotion-tests-admin" },
       { href: "/dashboard/promotions/print", label: "Print Promotion Tests", icon: "fa-solid fa-print", page: "promotion-tests-admin" },
-      { href: "/dashboard/promotions/flight-evaluation", label: "Flight Evaluation Form", icon: "fa-solid fa-clipboard-user", page: "flight-evaluation" },
       { href: "/dashboard/promotions/tracker", label: "Promotion Tracker", icon: "fa-solid fa-diagram-project", page: "promotion-tracker" },
       { href: "/dashboard/guides", label: "Guides", icon: "fa-solid fa-book-open", page: "guide-links" },
       { href: "/dashboard/cadet-guide", label: "Cadet Guide", icon: "fa-solid fa-graduation-cap", page: "cadet-guide" },

@@ -15,15 +15,15 @@ import Link from "next/link";
  * you are in rather than a link to where you already are.
  */
 
-export type ProcessStep = "flight-evaluation" | "tracker" | "tests" | "scores";
+export type ProcessStep = "staff-evaluation" | "tracker" | "tests" | "scores";
 
 const STEPS: { key: ProcessStep; step: string; label: string; owner: string; href: string }[] = [
   {
-    key: "flight-evaluation",
+    key: "staff-evaluation",
     step: "1",
-    label: "Flight Evaluation",
+    label: "Staff Cadet Evaluation",
     owner: "Flight Commander",
-    href: "/dashboard/promotions/flight-evaluation"
+    href: "/dashboard/forms/staff-evaluation"
   },
   {
     key: "tests",

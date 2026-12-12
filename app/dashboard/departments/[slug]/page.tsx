@@ -6,6 +6,7 @@ import { canEditDepartment } from "@/lib/permissions";
 import { requirePagePermission } from "@/lib/permissions-server";
 import { getDepartmentRole } from "@/lib/org";
 import DeptContentEditor from "./DeptContentEditor";
+import FlightCommanderGuidance from "./FlightCommanderGuidance";
 
 /* =====================================================================
    Department pages — portal only
@@ -66,6 +67,8 @@ export default async function DepartmentPage({ params }: { params: Promise<{ slu
           Information and resources from the {role.name}. Only this department&rsquo;s officer can edit it.
         </p>
       )}
+
+      {role.slug === "flight-commander" && <FlightCommanderGuidance />}
 
       <DeptContentEditor
         deptSlug={role.slug}

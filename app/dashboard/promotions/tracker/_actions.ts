@@ -56,35 +56,53 @@ export async function openPromotionCase(input: OpenCaseInput) {
   const session = await assertPagePermission("promotion-tracker", "edit");
 
   if (!isTestableRank(input.targetRank)) throw new Error("That is not a valid rank to test for.");
-
-  const [priorAttempts, alreadyLinked] = await Promise.all([
-    prisma.promotionCase.count({
-      where: { rosterEntryId: input.rosterEntryId, targetRank: input.targetRank }
-    }),
-    // flightEvaluationCadetId is unique, so a second attempt built on the
-    // SAME evaluation row cannot reuse the link. That happens for real:
-    // a denied case sends the cadet back into the queue on the strength
-    // of the same form. The second case is opened unlinked rather than
-    // crashing on the constraint — the evaluation is still reachable
-    // from the first attempt and from the cadet profile.
-    input.flightEvaluationCadetId
-      ? prisma.promotionCase.findUnique({
-          where: { flightEvaluationCadetId: input.flightEvaluationCadetId },
-          select: { id: true }
-        })
-      : Promise.resolve(null)
-  ]);
-
-  const created = await prisma.promotionCase.create({
-    data: {
-      rosterEntryId: input.rosterEntryId,
-      targetRank: input.targetRank,
-      fromRank: input.fromRank,
-      attemptNumber: priorAttempts + 1,
-      flightEvaluationCadetId: alreadyLinked ? null : input.flightEvaluationCadetId || null,
-      notes: input.notes?.trim() || null,
-      stage: "flight_evaluation"
+  const created = await prisma.$transaction(async (tx) => {
+    if (input.flightEvaluationCadetId) {
+      // Coordinate with Personnel deletion so a stale tracker cannot open a deleted evaluation.
+      await tx.$queryRaw`SELECT id FROM "StaffEvaluation"
+        WHERE "flightEvaluationCadetId" = ${input.flightEvaluationCadetId} FOR UPDATE`;
+      const evaluation = await tx.flightEvaluationCadet.findFirst({
+        where: {
+          id: input.flightEvaluationCadetId,
+          rosterEntryId: input.rosterEntryId,
+          readyForPromotion: true,
+          flightEvaluation: { sentToPersonnelAt: { not: null } },
+          OR: [{ staffEvaluation: null }, { staffEvaluation: { is: { deletedAt: null } } }]
+        },
+        select: { id: true }
+      });
+      if (!evaluation) throw new Error("This cadet does not have a sent evaluation marked ready for promotion.");
     }
+
+    const [priorAttempts, alreadyLinked] = await Promise.all([
+      tx.promotionCase.count({
+        where: { rosterEntryId: input.rosterEntryId, targetRank: input.targetRank }
+      }),
+      // flightEvaluationCadetId is unique, so a second attempt built on the
+      // SAME evaluation row cannot reuse the link. That happens for real:
+      // a denied case sends the cadet back into the queue on the strength
+      // of the same form. The second case is opened unlinked rather than
+      // crashing on the constraint — the evaluation is still reachable
+      // from the first attempt and from the cadet profile.
+      input.flightEvaluationCadetId
+        ? tx.promotionCase.findUnique({
+            where: { flightEvaluationCadetId: input.flightEvaluationCadetId },
+            select: { id: true }
+          })
+        : Promise.resolve(null)
+    ]);
+
+    return tx.promotionCase.create({
+      data: {
+        rosterEntryId: input.rosterEntryId,
+        targetRank: input.targetRank,
+        fromRank: input.fromRank,
+        attemptNumber: priorAttempts + 1,
+        flightEvaluationCadetId: alreadyLinked ? null : input.flightEvaluationCadetId || null,
+        notes: input.notes?.trim() || null,
+        stage: "flight_evaluation"
+      }
+    });
   });
 
   await logActivity(session.user.id, "promotion-case.opened", "PromotionCase", created.id, {

@@ -45,6 +45,7 @@ export type CaseRecord = {
   flightEvalFlight: string | null;
   flightEvalReasons: string[];
   flightEvalNote: string | null;
+  staffEvaluationId?: string;
 };
 
 export type RosterCadet = { id: string; name: string; flight: string | null; rank: string | null };
@@ -56,9 +57,14 @@ export type PendingEvaluation = {
   cadetRank: string | null;
   flight: string;
   evaluatedOn: string;
+  ready: boolean;
+  readiness: string | null;
   reasons: string[];
   note: string;
+  staffEvaluationId?: string;
 };
+
+type UnmatchedEvaluation = { id: string; cadetName: string; cadetFlight: string | null; evalDate: string };
 
 export type OnlineAttemptOption = {
   id: string;
@@ -75,7 +81,14 @@ export type OnlineAttemptOption = {
 /** A portal test submitted by a cadet who had no open case to attach to. */
 export type UnmatchedAttempt = OnlineAttemptOption;
 
-type Tab = "board" | "history";
+const TRACKER_SECTIONS = {
+  open: { label: "Open Promotions", stages: ["flight_evaluation", "testing"] as PromotionStage[] },
+  review: { label: "Grading and Review", stages: ["grading", "superintendent_review"] as PromotionStage[] }
+};
+
+function evaluationHref(id: string) {
+  return `/dashboard/forms/staff-evaluation?evaluation=${encodeURIComponent(id)}#evaluation-${encodeURIComponent(id)}`;
+}
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -83,6 +96,7 @@ export default function TrackerClient({
   initialCases,
   roster,
   pendingEvaluations,
+  unmatchedEvaluations,
   onlineAttempts,
   unmatchedAttempts,
   orphanAttemptCount,
@@ -92,6 +106,7 @@ export default function TrackerClient({
   initialCases: CaseRecord[];
   roster: RosterCadet[];
   pendingEvaluations: PendingEvaluation[];
+  unmatchedEvaluations: UnmatchedEvaluation[];
   onlineAttempts: OnlineAttemptOption[];
   unmatchedAttempts: UnmatchedAttempt[];
   orphanAttemptCount: number;
@@ -99,7 +114,7 @@ export default function TrackerClient({
   isSuperintendent: boolean;
 }) {
   const [cases, setCases] = useState(initialCases);
-  const [tab, setTab] = useState<Tab>("board");
+  const [section, setSection] = useState<keyof typeof TRACKER_SECTIONS>("open");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -131,10 +146,10 @@ export default function TrackerClient({
     [cases]
   );
 
-  // A cadet already working through a case is not "waiting on Personnel",
-  // so they drop out of the queue rather than sitting in it looking
-  // unactioned.
-  const queue = pendingEvaluations.filter((p) => !openRosterIds.has(p.rosterEntryId));
+  const usedEvaluationIds = new Set(cases.filter((c) => c.stage !== "denied").map((c) => c.staffEvaluationId));
+  const queue = pendingEvaluations.filter((p) =>
+    p.staffEvaluationId ? !usedEvaluationIds.has(p.staffEvaluationId) : !openRosterIds.has(p.rosterEntryId)
+  );
 
   async function run<T>(key: string, fn: () => Promise<T>, after?: (result: T) => void) {
     setBusy(key);
@@ -157,23 +172,14 @@ export default function TrackerClient({
     <>
       {error && <p className="field-error">{error}</p>}
 
-      <div className="trk-tabs" role="tablist">
-        <button
-          role="tab"
-          aria-selected={tab === "board"}
-          className={`trk-tab ${tab === "board" ? "trk-tab--active" : ""}`}
-          onClick={() => setTab("board")}
-        >
-          Process board
-        </button>
-        <button
-          role="tab"
-          aria-selected={tab === "history"}
-          className={`trk-tab ${tab === "history" ? "trk-tab--active" : ""}`}
-          onClick={() => setTab("history")}
-        >
-          Cadet ranking history
-        </button>
+      <div className="trk-tabs" role="group" aria-label="Promotion tracker sections">
+        {(["open", "review"] as const).map((key) => (
+          <button key={key} type="button" aria-pressed={section === key}
+            className={`trk-tab ${section === key ? "trk-tab--active" : ""}`}
+            onClick={() => { setSection(key); setStageFilter(""); }}>
+            {TRACKER_SECTIONS[key].label}
+          </button>
+        ))}
       </div>
 
       <div className="trk-filters">
@@ -198,7 +204,6 @@ export default function TrackerClient({
             ))}
           </select>
         </label>
-        {tab === "board" && (
           <label className="form-label">
             Show
             <select
@@ -206,15 +211,14 @@ export default function TrackerClient({
               value={stageFilter}
               onChange={(e) => setStageFilter((e.target.value || "") as PromotionStage | "")}
             >
-              <option value="">All four steps</option>
-              {ACTIVE_STAGES.map((s) => (
+              <option value="">All stages in this section</option>
+              {TRACKER_SECTIONS[section].stages.map((s) => (
                 <option value={s} key={s}>
                   Step {STAGE_INFO[s].step} — {STAGE_INFO[s].label}
                 </option>
               ))}
             </select>
           </label>
-        )}
         {filtering && (
           <button
             className="btn-small"
@@ -234,10 +238,12 @@ export default function TrackerClient({
         )}
       </div>
 
-      {tab === "board" ? (
-        <>
+      <section aria-label={TRACKER_SECTIONS[section].label}>
+        {section === "open" && <>
           <QueueSection
             queue={queue}
+            unmatchedEvaluations={unmatchedEvaluations}
+            openRosterIds={openRosterIds}
             editable={editable}
             busy={busy}
             onOpen={(p, targetRank) =>
@@ -278,7 +284,8 @@ export default function TrackerClient({
                       notes: "",
                       flightEvalFlight: p.flight,
                       flightEvalReasons: p.reasons,
-                      flightEvalNote: p.note
+                      flightEvalNote: p.note,
+                      staffEvaluationId: p.staffEvaluationId
                     },
                     ...prev
                   ])
@@ -295,10 +302,12 @@ export default function TrackerClient({
           />
 
           {editable && <ManualOpen roster={roster} setCases={setCases} setError={setError} />}
+        </>}
 
           <ProcessBoard
             cases={visibleCases}
-            stageFilter={stageFilter}
+            columns={stageFilter ? [stageFilter] : TRACKER_SECTIONS[section].stages}
+            showCompleted={section === "review" && !stageFilter}
             editable={editable}
             isSuperintendent={isSuperintendent}
             onlineAttempts={onlineAttempts}
@@ -307,10 +316,13 @@ export default function TrackerClient({
             patchCase={patchCase}
             setCases={setCases}
           />
-        </>
-      ) : (
-        <RankingHistory cases={visibleCases} />
-      )}
+        {section === "review" && !stageFilter && (
+          <details className="staff-evaluation-record">
+            <summary><strong>Cadet ranking history</strong></summary>
+            <RankingHistory cases={visibleCases} />
+          </details>
+        )}
+      </section>
     </>
   );
 }
@@ -321,11 +333,15 @@ export default function TrackerClient({
 
 function QueueSection({
   queue,
+  unmatchedEvaluations,
+  openRosterIds,
   editable,
   busy,
   onOpen
 }: {
   queue: PendingEvaluation[];
+  unmatchedEvaluations: UnmatchedEvaluation[];
+  openRosterIds: Set<string>;
   editable: boolean;
   busy: string | null;
   onOpen: (p: PendingEvaluation, targetRank: number) => void;
@@ -335,16 +351,32 @@ function QueueSection({
   return (
     <section className="dash-card dash-card--full">
       <header className="dash-card__header">
-        <h2>From flight commanders ({queue.length})</h2>
+        <h2>Evaluations sent to Personnel ({queue.length + unmatchedEvaluations.length})</h2>
       </header>
       <p className="content-block__empty">
-        Cadets marked ready on a flight evaluation that has been sent to Personnel, and who do not yet have an open
-        case. Opening a case is what starts step 2 &mdash; then email the flight commander to administer the test.
+        Review the evaluations below. Open a case to start testing for a cadet marked ready.
       </p>
 
-      {queue.length === 0 ? (
-        <p className="content-block__empty">Nothing waiting. Every cadet put up has a case open.</p>
-      ) : (
+      {unmatchedEvaluations.length > 0 && (
+        <ul className="trk-queue">
+          {unmatchedEvaluations.map((evaluation) => (
+            <li className="trk-queue__item" key={evaluation.id}>
+              <div>
+                <strong>{evaluation.cadetName}</strong>
+                <p className="info-card__meta">
+                  {evaluation.cadetFlight ? `${evaluation.cadetFlight} Flight · ` : ""}
+                  {new Date(`${evaluation.evalDate}T00:00:00`).toLocaleDateString()} · Awaiting roster match
+                </p>
+                <Link href={evaluationHref(evaluation.id)}>View full evaluation</Link>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {queue.length === 0 && unmatchedEvaluations.length === 0 && (
+        <p className="content-block__empty">No evaluations are waiting for review.</p>
+      )}
+      {queue.length > 0 && (
         <ul className="trk-queue">
           {queue.map((p) => (
             <li className="trk-queue__item" key={p.flightEvaluationCadetId}>
@@ -355,6 +387,8 @@ function QueueSection({
                   · {p.flight} Flight · {p.cadetRank ?? "no rank"} · evaluated{" "}
                   {new Date(`${p.evaluatedOn}T00:00:00`).toLocaleDateString()}
                 </span>
+                {!p.ready && <p>{p.readiness === "not-ready" ? "Not ready for promotion" : "Readiness not recorded"}</p>}
+                {p.ready && openRosterIds.has(p.rosterEntryId) && <p>This cadet already has an open promotion case.</p>}
                 {p.reasons.length > 0 && (
                   <ul className="fe-record__reasons">
                     {p.reasons.map((r) => (
@@ -363,9 +397,10 @@ function QueueSection({
                   </ul>
                 )}
                 {p.note && <p className="fe-record__note">{p.note}</p>}
+                {p.staffEvaluationId && <Link href={evaluationHref(p.staffEvaluationId)}>View full evaluation</Link>}
               </div>
 
-              {editable && (
+              {editable && p.ready && !openRosterIds.has(p.rosterEntryId) && (
                 <div className="trk-queue__actions">
                   <label className="form-label">
                     Testing for
@@ -639,7 +674,8 @@ function ManualOpen({
 
 function ProcessBoard({
   cases,
-  stageFilter,
+  columns,
+  showCompleted,
   editable,
   isSuperintendent,
   onlineAttempts,
@@ -649,7 +685,8 @@ function ProcessBoard({
   setCases
 }: {
   cases: CaseRecord[];
-  stageFilter: PromotionStage | "";
+  columns: PromotionStage[];
+  showCompleted: boolean;
   editable: boolean;
   isSuperintendent: boolean;
   onlineAttempts: OnlineAttemptOption[];
@@ -660,13 +697,9 @@ function ProcessBoard({
 }) {
   const completed = cases.filter((c) => c.stage === "approved" || c.stage === "denied");
 
-  // Focusing one step turns the four-column board into a single readable
-  // column, which is how it gets used on a phone in a staff meeting.
-  const columns = stageFilter ? ACTIVE_STAGES.filter((s) => s === stageFilter) : ACTIVE_STAGES;
-
   return (
     <>
-      <div className={`trk-board ${stageFilter ? "trk-board--single" : ""}`}>
+      <div className={`trk-board ${columns.length === 1 ? "trk-board--single" : ""}`}>
         {columns.map((stage) => {
           const info = STAGE_INFO[stage];
           const inStage = cases.filter((c) => c.stage === stage);
@@ -701,7 +734,7 @@ function ProcessBoard({
         })}
       </div>
 
-      <section className="dash-card dash-card--full">
+      {showCompleted && <section className="dash-card dash-card--full">
         <header className="dash-card__header">
           <h2>Completed ({completed.length})</h2>
         </header>
@@ -726,7 +759,10 @@ function ProcessBoard({
                 const info = RANK_NAMES[c.targetRank];
                 return (
                   <tr key={c.id}>
-                    <td>{c.cadetName}</td>
+                    <td>
+                      {c.cadetName}
+                      {c.staffEvaluationId && <p><Link href={evaluationHref(c.staffEvaluationId)}>View evaluation</Link></p>}
+                    </td>
                     <td>{info ? `${info.payGrade} · ${info.name}` : c.targetRank}</td>
                     <td>#{c.attemptNumber}</td>
                     <td>
@@ -771,7 +807,7 @@ function ProcessBoard({
             </tbody>
           </table>
         )}
-      </section>
+      </section>}
     </>
   );
 }
@@ -828,7 +864,8 @@ function CaseCard({
         {c.cadetFlight ? ` · ${c.cadetFlight} Flight` : ""}
       </p>
 
-      {c.flightEvalReasons.length > 0 && (
+      {c.staffEvaluationId && <Link href={evaluationHref(c.staffEvaluationId)}>View full evaluation</Link>}
+      {(c.flightEvalReasons.length > 0 || c.flightEvalNote) && (
         <details className="trk-case__details">
           <summary>Why the commander put them up</summary>
           <ul className="fe-record__reasons">

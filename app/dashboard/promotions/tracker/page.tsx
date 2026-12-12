@@ -22,24 +22,29 @@ export default async function PromotionTrackerPage() {
   const editable = canEdit(session.user.roles, "promotion-tracker");
   const isSuperintendent = session.user.roles.includes("superintendent") || session.user.roles.includes("admin");
 
-  const [cases, roster, pendingEvals, attempts] = await Promise.all([
+  const [cases, roster, pendingEvals, attempts, unmatchedEvaluations] = await Promise.all([
     prisma.promotionCase.findMany({
       orderBy: [{ updatedAt: "desc" }],
       include: {
         rosterEntry: true,
-        flightEvaluationCadet: { include: { flightEvaluation: true } }
+        flightEvaluationCadet: { include: { flightEvaluation: true, staffEvaluation: { select: { id: true, deletedAt: true } } } }
       }
     }),
     prisma.rosterEntry.findMany({
       where: { active: true },
       orderBy: [{ lastName: "asc" }, { firstName: "asc" }]
     }),
-    // Flight evaluations that have reached Personnel and named cadets as
-    // ready. Cadets who already have an open case are filtered out on
-    // the client so the queue shows work still to do.
+    // Keep sent staff forms available to Personnel even when the cadet
+    // was not marked ready. Legacy flight lists only feed ready cadets.
     prisma.flightEvaluationCadet.findMany({
-      where: { readyForPromotion: true, flightEvaluation: { sentToPersonnelAt: { not: null } } },
-      include: { rosterEntry: true, flightEvaluation: true },
+      where: {
+        flightEvaluation: { sentToPersonnelAt: { not: null } },
+        OR: [
+          { readyForPromotion: true, staffEvaluation: null },
+          { staffEvaluation: { is: { deletedAt: null } } }
+        ]
+      },
+      include: { rosterEntry: true, flightEvaluation: true, staffEvaluation: { select: { id: true, readiness: true } } },
       orderBy: { flightEvaluation: { evaluatedOn: "desc" } }
     }),
     prisma.promotionTestAttempt.findMany({
@@ -49,6 +54,11 @@ export default async function PromotionTrackerPage() {
         user: { select: { name: true, rosterEntry: { select: { id: true } } } },
         _count: { select: { responses: { where: { awardedPoints: null } } } }
       }
+    }),
+    prisma.staffEvaluation.findMany({
+      where: { deletedAt: null, sentToPersonnelAt: { not: null }, flightEvaluationCadetId: null },
+      orderBy: { evalDate: "desc" },
+      select: { id: true, cadetName: true, cadetFlight: true, evalDate: true }
     })
   ]);
 
@@ -86,7 +96,10 @@ export default async function PromotionTrackerPage() {
     notes: c.notes ?? "",
     flightEvalFlight: c.flightEvaluationCadet?.flightEvaluation.flight ?? null,
     flightEvalReasons: parseReasonIds(c.flightEvaluationCadet?.reasons),
-    flightEvalNote: c.flightEvaluationCadet?.note ?? null
+    flightEvalNote: c.flightEvaluationCadet?.note ?? null,
+    staffEvaluationId: c.flightEvaluationCadet?.staffEvaluation?.deletedAt
+      ? undefined
+      : c.flightEvaluationCadet?.staffEvaluation?.id
   }));
 
   const rosterOptions: RosterCadet[] = roster.map((r) => ({
@@ -103,8 +116,11 @@ export default async function PromotionTrackerPage() {
     cadetRank: fc.rosterEntry.rank,
     flight: fc.flightEvaluation.flight,
     evaluatedOn: fc.flightEvaluation.evaluatedOn.toISOString().slice(0, 10),
+    ready: fc.readyForPromotion,
+    readiness: fc.staffEvaluation?.readiness ?? null,
     reasons: parseReasonIds(fc.reasons),
-    note: fc.note ?? ""
+    note: fc.note ?? "",
+    staffEvaluationId: fc.staffEvaluation?.id
   }));
 
   const onlineAttempts: OnlineAttemptOption[] = attempts
@@ -136,15 +152,16 @@ export default async function PromotionTrackerPage() {
       <h1 className="dash-page__title">Promotion Tracker</h1>
       <ProcessNav current="tracker" />
       <p className="dash-page__subtitle">
-        Steps 2 through 4, and the cadet ranking history. Every attempt stays on the record &mdash; a denied
-        promotion is not edited into the next try, it stands beside it, so the history shows how many attempts a rank
-        actually took.
+        Open promotion cases from evaluations sent to Personnel. Track testing, grading, final decisions, and rank history.
       </p>
 
       <TrackerClient
         initialCases={caseRecords}
         roster={rosterOptions}
         pendingEvaluations={pending}
+        unmatchedEvaluations={unmatchedEvaluations.map((evaluation) => ({
+          ...evaluation, evalDate: evaluation.evalDate.toISOString().slice(0, 10)
+        }))}
         onlineAttempts={onlineAttempts}
         unmatchedAttempts={unmatchedAttempts}
         orphanAttemptCount={orphanAttemptCount}

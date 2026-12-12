@@ -242,6 +242,7 @@ model RosterEntry {
 
   eventAttendance EventAttendance[]
   flightEvaluations FlightEvaluationCadet[]
+  staffEvaluations  StaffEvaluation[]
   promotionCases    PromotionCase[]
   comments          CadetComment[]
 
@@ -666,11 +667,11 @@ model StaffJournalEntry {
 // `ratings`/`comments` are stored as JSON keyed by criterion id (see
 // CRITERIA in StaffEvaluationForm.tsx) since the criteria list itself
 // isn't cadet-editable data. `evaluatorId` is the signed-in staff member
-// submitting it; the cadet being evaluated is free text (cadets aren't
-// all guaranteed a User/RosterEntry row).
+// submitting it. The original cadet fields are retained for older forms
+// and for forms awaiting a confirmed roster match.
 model StaffEvaluation {
   id           String   @id @default(cuid())
-  evaluatorId  String
+  evaluatorId  String?
   cadetName    String
   cadetRank    String?
   cadetFlight  String?
@@ -680,11 +681,18 @@ model StaffEvaluation {
   comments     Json
   totalScore   Int
   createdAt    DateTime @default(now())
+  rosterEntryId String?
+  flightEvaluationCadetId String? @unique
+  sentToPersonnelAt DateTime?
+  deletedAt DateTime?
 
-  evaluator User @relation(fields: [evaluatorId], references: [id], onDelete: Cascade)
+  evaluator User? @relation(fields: [evaluatorId], references: [id], onDelete: SetNull)
+  rosterEntry RosterEntry? @relation(fields: [rosterEntryId], references: [id], onDelete: SetNull)
+  flightEvaluationCadet FlightEvaluationCadet? @relation(fields: [flightEvaluationCadetId], references: [id], onDelete: SetNull)
 
   @@index([evaluatorId])
   @@index([createdAt])
+  @@index([rosterEntryId])
 }
 
 // FinanceRequest = the purchase request a cadet sends to the Finance
@@ -807,6 +815,7 @@ model FlightEvaluationCadet {
   flightEvaluation FlightEvaluation @relation(fields: [flightEvaluationId], references: [id], onDelete: Cascade)
   rosterEntry      RosterEntry      @relation(fields: [rosterEntryId], references: [id], onDelete: Cascade)
   promotionCase    PromotionCase?
+  staffEvaluation  StaffEvaluation?
 
   @@unique([flightEvaluationId, rosterEntryId])
   @@index([rosterEntryId])

@@ -52,6 +52,7 @@ export default async function CadetProfilePage({ params }: { params: Promise<{ i
       },
       promotionCases: { orderBy: [{ targetRank: "asc" }, { attemptNumber: "asc" }] },
       flightEvaluations: {
+        where: { OR: [{ staffEvaluation: null }, { staffEvaluation: { is: { deletedAt: null } } }] },
         include: { flightEvaluation: { select: { flight: true, evaluatedOn: true, sentToPersonnelAt: true } } },
         orderBy: { flightEvaluation: { evaluatedOn: "desc" } }
       },

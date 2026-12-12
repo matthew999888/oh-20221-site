@@ -12,6 +12,7 @@ export default async function StaffFormsReviewPage() {
       include: { author: { select: { name: true, email: true } } }
     }),
     prisma.staffEvaluation.findMany({
+      where: { deletedAt: null },
       orderBy: { createdAt: "desc" },
       include: { evaluator: { select: { name: true, email: true } } }
     })
@@ -90,7 +91,7 @@ export default async function StaffFormsReviewPage() {
                     {e.cadetRank ? ` (${e.cadetRank})` : ""}
                     {e.cadetFlight ? ` · ${e.cadetFlight}` : ""}
                   </td>
-                  <td>{e.evaluator.name}</td>
+                  <td>{e.evaluator?.name ?? "Former evaluator"}</td>
                   <td>
                     {e.evalDate.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
                   </td>

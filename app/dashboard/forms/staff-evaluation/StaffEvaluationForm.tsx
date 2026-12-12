@@ -1,73 +1,35 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { submitEvaluation, deleteEvaluation } from "./_actions";
+import { useRouter } from "next/navigation";
+import { submitEvaluation } from "./_actions";
+import SubmittedEvaluations, { type Evaluation, type LegacyEvaluation, type RosterCadet } from "./SubmittedEvaluations";
 
-const SCALE = [
-  { value: 2, label: "Poor" },
-  { value: 4, label: "Fair" },
-  { value: 6, label: "Average" },
-  { value: 8, label: "Excellent" },
-  { value: 10, label: "Outstanding" }
-];
+import { CRITERIA, SCALE } from "./evaluation-criteria";
 
-const CRITERIA = [
-  {
-    id: "promptness",
-    label: "Promptness / Quality / Knowledge of Staff Work",
-    description:
-      "Is the cadet on time for class, details, formations? Is staff work submitted on-time without being reminded? Is staff work of high quality and free of major errors? Is the staff member knowledgeable of required duties and suspenses?"
-  },
-  {
-    id: "working-with-others",
-    label: "Working With Others",
-    description: "Is the cadet a team player, working well with others to complete tasks? Does the cadet pitch-in and help others?"
-  },
-  {
-    id: "maturity",
-    label: "Maturity",
-    description: "Does the cadet display mature behavior, both in and out of the AFJROTC environment? Does the cadet set the example for junior cadets?"
-  },
-  {
-    id: "bearing",
-    label: "Military Bearing / Appearance",
-    description:
-      "Does the cadet display good military bearing by wear of the uniform and conduct? Does the cadet lead by example with impeccable uniform and grooming? Is the cadet willing to correct others?"
-  },
-  {
-    id: "attitude",
-    label: "Attitude",
-    description: "Does the cadet display a positive attitude toward AFJROTC in all situations? Does the cadet have a positive attitude towards the cadet staff, chain of command, and staff duties?"
-  }
-];
-
-type EvalSummary = {
-  id: string;
-  cadetName: string;
-  cadetRank: string | null;
-  cadetFlight: string | null;
-  evalDate: string;
-  readiness: string | null;
-  totalScore: number;
-  createdAt: string;
-};
-
-/**
- * Reproduces the uploaded "STAFF_CADET_EVALUATIONS.doc". Submitting
- * saves the evaluation to the database (your submission history is
- * listed below) and you can still Print / save as PDF.
- */
-export default function StaffEvaluationForm({ initialEvaluations }: { initialEvaluations: EvalSummary[] }) {
-  const [evaluations, setEvaluations] = useState(initialEvaluations);
+export default function StaffEvaluationForm({ evaluations, roster, legacy, canSend, canDeleteSent, selected }: {
+  evaluations: Evaluation[];
+  roster: RosterCadet[];
+  legacy: LegacyEvaluation[];
+  canSend: boolean;
+  canDeleteSent: boolean;
+  selected?: string;
+}) {
+  const router = useRouter();
+  const [rosterId, setRosterId] = useState("");
+  const selectedCadet = roster.find((cadet) => cadet.id === rosterId);
   const [name, setName] = useState("");
   const [rank, setRank] = useState("");
   const [flight, setFlight] = useState("");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit"
+  }).format(new Date()));
   const [readiness, setReadiness] = useState<"ready" | "not-ready" | "">("");
   const [ratings, setRatings] = useState<Record<string, number | null>>({});
   const [comments, setComments] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState(false);
+  const [error, setError] = useState<string>();
 
   const total = useMemo(
     () => CRITERIA.reduce((sum, c) => sum + (ratings[c.id] ?? 0), 0),
@@ -81,47 +43,44 @@ export default function StaffEvaluationForm({ initialEvaluations }: { initialEva
 
   async function handleSubmit() {
     setSaving(true);
+    setSavedMsg(false);
+    setError(undefined);
     try {
       const saved = await submitEvaluation({
+        rosterEntryId: rosterId || undefined,
         cadetName: name,
         cadetRank: rank,
         cadetFlight: flight,
         evalDate: date,
         readiness,
         ratings,
-        comments,
-        totalScore: total
+        comments
       });
-      setEvaluations((prev) => [
-        {
-          id: saved.id,
-          cadetName: saved.cadetName,
-          cadetRank: saved.cadetRank,
-          cadetFlight: saved.cadetFlight,
-          evalDate: saved.evalDate.toISOString ? saved.evalDate.toISOString() : String(saved.evalDate),
-          readiness: saved.readiness,
-          totalScore: saved.totalScore,
-          createdAt: saved.createdAt.toISOString ? saved.createdAt.toISOString() : String(saved.createdAt)
-        },
-        ...prev
-      ]);
+      if (saved.error) {
+        setError(saved.error);
+        return;
+      }
+      setRosterId("");
+      setName("");
+      setRank("");
+      setFlight("");
+      setReadiness("");
+      setRatings({});
+      setComments({});
       setSavedMsg(true);
-      setTimeout(() => setSavedMsg(false), 4000);
+      router.refresh();
+    } catch {
+      setError("The evaluation could not be saved. Please try again.");
     } finally {
       setSaving(false);
     }
-  }
-
-  async function handleDelete(id: string) {
-    setEvaluations((prev) => prev.filter((e) => e.id !== id));
-    await deleteEvaluation(id);
   }
 
   return (
     <div className="dash-page">
       <h1 className="dash-page__title">Staff Cadet Evaluation</h1>
       <p className="dash-page__subtitle">
-        Fill out the evaluation below, then <strong>Submit</strong> to save it, or click Print to print/save as PDF.
+        Complete the evaluation and select <strong>Submit</strong> to send it to Personnel.
       </p>
 
       <div className="print-sheet">
@@ -131,21 +90,26 @@ export default function StaffEvaluationForm({ initialEvaluations }: { initialEva
 
         <div className="print-row">
           <div className="print-field">
-            <label>Name</label>
-            <input value={name} onChange={(e) => setName(e.target.value)} />
+            <label htmlFor="evaluation-cadet">{canSend ? "Cadet from roster" : "Name"}</label>
+            {canSend ? (
+              <select id="evaluation-cadet" className="staff-evaluation-roster" value={rosterId} onChange={(e) => setRosterId(e.target.value)}>
+                <option value="">Select a cadet</option>
+                {roster.map((cadet) => <option key={cadet.id} value={cadet.id}>{cadet.name}{cadet.flight ? ` · ${cadet.flight}` : ""}</option>)}
+              </select>
+            ) : <input id="evaluation-cadet" value={name} onChange={(e) => setName(e.target.value)} />}
           </div>
           <div className="print-field">
-            <label>Rank</label>
-            <input value={rank} onChange={(e) => setRank(e.target.value)} />
+            <label htmlFor="evaluation-rank">Rank</label>
+            <input id="evaluation-rank" value={canSend ? selectedCadet?.rank ?? "" : rank} readOnly={canSend} onChange={(e) => setRank(e.target.value)} />
           </div>
           <div className="print-field">
-            <label>Flight</label>
-            <input value={flight} onChange={(e) => setFlight(e.target.value)} />
+            <label htmlFor="evaluation-flight">Flight</label>
+            <input id="evaluation-flight" value={canSend ? selectedCadet?.flight ?? "" : flight} readOnly={canSend} onChange={(e) => setFlight(e.target.value)} />
           </div>
         </div>
         <div className="print-field" style={{ maxWidth: "220px" }}>
-          <label>Date</label>
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <label htmlFor="evaluation-date">Date</label>
+          <input id="evaluation-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </div>
 
         <div style={{ display: "flex", gap: "2rem", margin: "1rem 0 1.5rem" }}>
@@ -187,6 +151,7 @@ export default function StaffEvaluationForm({ initialEvaluations }: { initialEva
                     <label>
                       <input
                         type="radio"
+                        aria-label={`${c.label}: ${s.label}`}
                         name={`rating-${c.id}`}
                         checked={ratings[c.id] === s.value}
                         onChange={() => setRating(c.id, s.value)}
@@ -196,6 +161,7 @@ export default function StaffEvaluationForm({ initialEvaluations }: { initialEva
                 ))}
                 <td className="eval-table__comment">
                   <textarea
+                    aria-label={`Comments on ${c.label}`}
                     rows={2}
                     value={comments[c.id] ?? ""}
                     onChange={(e) => setComments((prev) => ({ ...prev, [c.id]: e.target.value }))}
@@ -236,50 +202,14 @@ export default function StaffEvaluationForm({ initialEvaluations }: { initialEva
           <i className="fa-solid fa-print" /> Print
         </button>
         {savedMsg && (
-          <span style={{ color: "var(--purple-300)", fontSize: "0.85rem" }}>
-            <i className="fa-solid fa-circle-check" /> Saved
+          <span role="status" style={{ color: "var(--purple-300)", fontSize: "0.85rem" }}>
+            <i className="fa-solid fa-circle-check" /> Sent to Personnel
           </span>
         )}
       </div>
-
-      <section className="dash-card dash-card--full no-print" style={{ marginTop: "2rem" }}>
-        <header className="dash-card__header">
-          <h2>Your Submitted Evaluations ({evaluations.length})</h2>
-        </header>
-        {evaluations.length === 0 ? (
-          <p className="content-block__empty">No evaluations submitted yet.</p>
-        ) : (
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Cadet</th>
-                <th>Date</th>
-                <th>Score</th>
-                <th>Readiness</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {evaluations.map((e) => (
-                <tr key={e.id}>
-                  <td>
-                    {e.cadetName}
-                    {e.cadetRank ? ` (${e.cadetRank})` : ""}
-                  </td>
-                  <td>{new Date(e.evalDate).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</td>
-                  <td>{e.totalScore} / 50</td>
-                  <td>{e.readiness === "ready" ? "Ready" : e.readiness === "not-ready" ? "Not ready" : "—"}</td>
-                  <td>
-                    <button className="icon-btn icon-btn--danger" onClick={() => handleDelete(e.id)} aria-label="Delete evaluation">
-                      <i className="fa-solid fa-trash" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
+      {error && <p className="field-error no-print" role="alert">{error}</p>}
+      <SubmittedEvaluations evaluations={evaluations} roster={roster} legacy={legacy} canSend={canSend}
+        canDeleteSent={canDeleteSent} selected={selected} />
     </div>
   );
 }

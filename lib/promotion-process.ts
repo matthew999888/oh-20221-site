@@ -40,8 +40,8 @@ export type StageInfo = {
 export const STAGE_INFO: Record<PromotionStage, StageInfo> = {
   flight_evaluation: {
     step: 1,
-    label: "Flight Evaluation",
-    owner: "Flight Commander",
+    label: "Ready for Testing",
+    owner: "Personnel",
     nextAction: "Personnel emails the flight commander to administer the test."
   },
   testing: {

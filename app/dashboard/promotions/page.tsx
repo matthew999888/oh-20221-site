@@ -4,6 +4,7 @@ import Link from "next/link";
 import { requirePagePermission } from "@/lib/permissions-server";
 import { prisma } from "@/lib/prisma";
 import { RANK_NAMES, TESTABLE_RANKS } from "@/lib/promotion-ranks";
+import { CadetPromotionProcess, CadetRankRequirements } from "./_components/CadetPromotionGuidance";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -30,7 +31,9 @@ export default async function PromotionsPage() {
         promotion test is for C/Amn.
       </p>
 
-      <div className="dash-grid">
+      <CadetPromotionProcess />
+
+      <div className="dash-grid" id="promotion-tests">
         {TESTABLE_RANKS.map((rank) => {
           const info = RANK_NAMES[rank];
           const latest = latestByRank.get(rank);
@@ -72,6 +75,8 @@ export default async function PromotionsPage() {
           );
         })}
       </div>
+
+      <CadetRankRequirements />
     </div>
   );
 }

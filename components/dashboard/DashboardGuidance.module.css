@@ -1,0 +1,38 @@
+.card {
+  margin-block: 1.5rem;
+  display: grid;
+  gap: 1rem;
+  line-height: 1.6;
+}
+
+.card :is(ol, ul) {
+  padding-inline-start: 1.4em;
+}
+
+.card li + li {
+  margin-block-start: 0.3em;
+}
+
+.card a {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.card h2 {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+}
+
+.card h3 {
+  font-size: 1.05rem;
+}
+
+.group {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.group + .group {
+  border-top: 1px solid rgba(139, 92, 200, 0.18);
+  padding-block-start: 1rem;
+}
