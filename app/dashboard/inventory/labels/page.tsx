@@ -2,7 +2,6 @@ export const dynamic = "force-dynamic";
 
 import { requirePagePermission } from "@/lib/permissions-server";
 import { prisma } from "@/lib/prisma";
-import type { InventoryItemRow } from "../types";
 import LabelSheetClient from "./LabelSheetClient";
 
 /* =====================================================================
@@ -40,21 +39,6 @@ export default async function LabelsPage({
         ? await prisma.inventoryItem.findMany({ orderBy: { serial: "asc" }, take: MAX_LABELS })
         : [];
 
-  const rows: InventoryItemRow[] = items.map((i) => ({
-    id: i.id,
-    serial: i.serial,
-    serialAssigned: i.serialAssigned,
-    name: i.name,
-    category: i.category,
-    sku: i.sku,
-    quantity: i.quantity,
-    condition: i.condition,
-    status: i.status,
-    statusChangedAt: i.statusChangedAt ? i.statusChangedAt.toISOString() : null,
-    location: i.location,
-    assignedTo: i.assignedTo,
-    notes: i.notes
-  }));
-
+  const rows = items.map(({ id, serial, name, category }) => ({ id, serial, name, category }));
   return <LabelSheetClient items={rows} truncated={all === "1" && items.length === MAX_LABELS} />;
 }

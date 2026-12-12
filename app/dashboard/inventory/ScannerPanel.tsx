@@ -1,8 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { scanSerial, type ScanResult } from "./_actions";
 import type { InventoryItemRow } from "./types";
+import CheckoutRecipientField from "./CheckoutRecipientField";
+import { hasCheckoutRecipient, type CheckoutCadet, type CheckoutRecipient } from "@/lib/inventory-recipient";
 import { serialFromScan } from "@/lib/serial";
 
 /* =====================================================================
@@ -37,6 +40,7 @@ type LogEntry = {
   label: string;
   detail: string;
   tone: "ok" | "warn" | "error";
+  href?: string;
 };
 
 /** How long the same serial is ignored after a successful scan. */
@@ -56,15 +60,17 @@ function getBarcodeDetector(): BarcodeDetectorCtor | null {
 
 export default function ScannerPanel({
   canEdit,
+  roster,
   onItemChanged,
   onClose
 }: {
   canEdit: boolean;
+  roster: CheckoutCadet[];
   onItemChanged: (item: InventoryItemRow) => void;
   onClose: () => void;
 }) {
   const [mode, setMode] = useState<Mode>("view");
-  const [holder, setHolder] = useState("");
+  const [recipient, setRecipient] = useState<CheckoutRecipient | null>(null);
   const [manual, setManual] = useState("");
   const [cameraState, setCameraState] = useState<"idle" | "starting" | "live" | "error">("idle");
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -82,13 +88,13 @@ export default function ScannerPanel({
   // that it would close over the mode and holder from the render that
   // started the camera and quietly keep using stale values all session.
   const modeRef = useRef(mode);
-  const holderRef = useRef(holder);
+  const recipientRef = useRef(recipient);
   useEffect(() => {
     modeRef.current = mode;
   }, [mode]);
   useEffect(() => {
-    holderRef.current = holder;
-  }, [holder]);
+    recipientRef.current = recipient;
+  }, [recipient]);
 
   const pushLog = useCallback((entry: Omit<LogEntry, "key" | "at">) => {
     setLog((prev) => [{ ...entry, key: `${Date.now()}-${Math.random()}`, at: Date.now() }, ...prev].slice(0, 25));
@@ -115,22 +121,18 @@ export default function ScannerPanel({
       recentRef.current.set(serial, Date.now());
 
       const activeMode = modeRef.current;
-      const activeHolder = holderRef.current;
-
-      if (activeMode === "check_out" && !activeHolder.trim()) {
-        pushLog({ serial, label: serial, detail: "Type who it's going to first.", tone: "warn" });
-        return;
-      }
+      const activeRecipient = recipientRef.current;
 
       setBusy(true);
       try {
-        const result: ScanResult = await scanSerial(serial, activeMode, activeHolder);
+        const result: ScanResult = await scanSerial(serial, activeMode, activeRecipient);
 
         if (!result.ok) {
           pushLog({
             serial,
             label: serial,
-            detail: result.reason === "unknown-serial" ? "No item has this serial." : "Not a usable serial number.",
+            detail: result.reason === "stock" ? result.error :
+              result.reason === "unknown-serial" ? "No item has this serial." : "Not a usable serial number.",
             tone: "error"
           });
           if (navigator.vibrate) navigator.vibrate([60, 50, 60]);
@@ -147,7 +149,10 @@ export default function ScannerPanel({
               : result.action === "checked_in"
                 ? "Checked in"
                 : describeCurrent(result.item),
-          tone: "ok"
+          href: result.item.quantity > 1
+            ? `/dashboard/inventory/item/${encodeURIComponent(result.item.serial)}`
+            : undefined,
+          tone: result.action === "manage_stock" ? "warn" : "ok"
         });
         if (navigator.vibrate) navigator.vibrate(35);
       } catch (e) {
@@ -271,7 +276,7 @@ export default function ScannerPanel({
   // has moved on to another page.
   useEffect(() => stopCamera, [stopCamera]);
 
-  const needsHolder = mode === "check_out" && !holder.trim();
+  const needsHolder = mode === "check_out" && !hasCheckoutRecipient(recipient);
 
   return (
     <section className="scan" aria-label="Scan a QR label">
@@ -312,15 +317,9 @@ export default function ScannerPanel({
       )}
 
       {mode === "check_out" && (
-        <label className="scan__field">
-          <span className="scan__label">Checking out to</span>
-          <input
-            className="form-input"
-            placeholder="Cadet name, flight, or team"
-            value={holder}
-            onChange={(e) => setHolder(e.target.value)}
-          />
-        </label>
+        <div className="scan__field">
+          <CheckoutRecipientField roster={roster} value={recipient} onChange={setRecipient} />
+        </div>
       )}
 
       <div className="scan__stage">
@@ -357,7 +356,7 @@ export default function ScannerPanel({
         onSubmit={(e) => {
           e.preventDefault();
           const code = manual.trim();
-          if (!code || needsHolder) return;
+          if (!code) return;
           setManual("");
           void submitCode(code, "manual");
         }}
@@ -373,12 +372,12 @@ export default function ScannerPanel({
           // behave like a dedicated scanning terminal.
           autoFocus
         />
-        <button className="btn-small btn-small--primary" disabled={busy || !manual.trim() || needsHolder}>
+        <button className="btn-small btn-small--primary" disabled={busy || !manual.trim()}>
           {mode === "view" ? "Look up" : mode === "check_out" ? "Check out" : "Check in"}
         </button>
       </form>
 
-      {needsHolder && <p className="scan__warn">Type who the gear is going to before scanning.</p>}
+      {needsHolder && <p className="scan__warn">Enter a holder for individual tags. For shared stock, scan the label and open Manage copies.</p>}
 
       {log.length > 0 && (
         <ul className="scan__log">
@@ -386,7 +385,10 @@ export default function ScannerPanel({
             <li key={entry.key} className={`scan__entry scan__entry--${entry.tone}`}>
               <span className="scan__entry-name">{entry.label}</span>
               <span className="scan__entry-serial">{entry.serial}</span>
-              <span className="scan__entry-detail">{entry.detail}</span>
+              <span className="scan__entry-detail">
+                {entry.detail}
+                {entry.href && <> · <Link href={entry.href}>Manage copies</Link></>}
+              </span>
             </li>
           ))}
         </ul>
@@ -396,6 +398,7 @@ export default function ScannerPanel({
 }
 
 function describeCurrent(item: InventoryItemRow): string {
+  if (item.quantity > 1) return `${item.availableQuantity} available · ${item.checkedOutQuantity} checked out`;
   if (item.status === "checked_out") return `Out with ${item.assignedTo ?? "someone"}`;
   return `In stock${item.location ? ` — ${item.location}` : ""}`;
 }

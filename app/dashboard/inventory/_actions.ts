@@ -5,6 +5,11 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { assertPagePermission } from "@/lib/permissions-server";
 import { logActivity } from "@/lib/activity-log";
+import type { CheckoutRecipient } from "@/lib/inventory-recipient";
+import {
+  InventoryStockError, inventoryStock, inventoryWithCheckouts, lockInventoryItem, recordInventoryMovement,
+  type StockMovement
+} from "@/lib/inventory-stock";
 import {
   expandSerialBase,
   formatAutoSerial,
@@ -13,6 +18,7 @@ import {
   serialProblem
 } from "@/lib/serial";
 import type { InventoryItemRow } from "./types";
+import { toInventoryRow } from "./inventory-row";
 
 export type InventoryItemInput = {
   name: string;
@@ -50,26 +56,6 @@ const MAX_BATCH = 100;
 
 /** Thrown internally; converted to a SaveResult at the action boundary. */
 class SerialError extends Error {}
-
-type ItemRecord = Prisma.InventoryItemGetPayload<Record<string, never>>;
-
-function toRow(item: ItemRecord): InventoryItemRow {
-  return {
-    id: item.id,
-    serial: item.serial,
-    serialAssigned: item.serialAssigned,
-    name: item.name,
-    category: item.category,
-    sku: item.sku,
-    quantity: item.quantity,
-    condition: item.condition,
-    status: item.status,
-    statusChangedAt: item.statusChangedAt ? item.statusChangedAt.toISOString() : null,
-    location: item.location,
-    assignedTo: item.assignedTo,
-    notes: item.notes
-  };
-}
 
 /**
  * Next number from the Postgres sequence.
@@ -211,7 +197,7 @@ export async function createInventoryItems(data: CreateInventoryInput): Promise<
           statusChangedAt: new Date()
         }
       });
-      created.push(toRow(item));
+      created.push(toInventoryRow({ ...item, checkouts: [] }));
     } catch (error) {
       if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2002") throw error;
 
@@ -274,14 +260,41 @@ export async function updateInventoryItem(
     }
   }
 
-  const item = await prisma.inventoryItem.update({
-    where: { id },
-    data: {
-      ...baseData(data),
-      quantity: quantityOf(data.quantity),
-      ...(serialChanged ? { serial: nextSerial, serialAssigned: true } : {})
+  let item;
+  try {
+    item = await prisma.$transaction(async (tx) => {
+      const current = await lockInventoryItem(tx, id);
+      const stock = inventoryStock(current);
+      const quantity = quantityOf(data.quantity);
+      if (quantity < stock.checkedOutQuantity) {
+        throw new InventoryStockError(`Quantity cannot be less than the ${stock.checkedOutQuantity} already checked out.`);
+      }
+      const details = baseData(data);
+      if (stock.checkedOutQuantity) details.assignedTo = current.assignedTo;
+      // Preserve the number already out if stock is added to an older bulk checkout.
+      const legacy = current.checkouts.length ? undefined : stock.checkouts[0];
+      if (legacy && quantity !== current.quantity) {
+        await tx.inventoryCheckout.create({
+          data: { inventoryItemId: id, holder: legacy.holder, quantity: legacy.quantity, checkedOutAt: legacy.checkedOutAt ?? undefined }
+        });
+      }
+      return tx.inventoryItem.update({
+        where: { id },
+        data: {
+          ...details,
+          quantity,
+          ...(serialChanged ? { serial: nextSerial, serialAssigned: true } : {})
+        },
+        include: inventoryWithCheckouts
+      });
+    });
+  } catch (error) {
+    if (error instanceof InventoryStockError) return { ok: false, error: error.message };
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return { ok: false, error: `Serial ${nextSerial} is already on another item.` };
     }
-  });
+    throw error;
+  }
 
   await logActivity(session.user.id, "inventory-item.updated", "InventoryItem", id, {
     serial: item.serial,
@@ -292,63 +305,103 @@ export async function updateInventoryItem(
   revalidatePath(`/dashboard/inventory/item/${item.serial}`);
   if (serialChanged) revalidatePath(`/dashboard/inventory/item/${existing.serial}`);
 
-  return { ok: true, value: toRow(item) };
+  return { ok: true, value: toInventoryRow(item) };
 }
 
-export async function deleteInventoryItem(id: string) {
+export async function deleteInventoryItem(id: string): Promise<SaveResult<null>> {
   const session = await assertPagePermission("inventory", "edit");
-  const item = await prisma.inventoryItem.delete({ where: { id } });
-  await logActivity(session.user.id, "inventory-item.deleted", "InventoryItem", id, { serial: item.serial });
+  let serial;
+  try {
+    serial = await prisma.$transaction(async (tx) => {
+      const item = await lockInventoryItem(tx, id);
+      if (inventoryStock(item).checkedOutQuantity) {
+        throw new InventoryStockError("Check in all copies before deleting the item.");
+      }
+      await tx.inventoryItem.delete({ where: { id } });
+      return item.serial;
+    });
+  } catch (error) {
+    if (error instanceof InventoryStockError) return { ok: false, error: error.message };
+    throw error;
+  }
+  await logActivity(session.user.id, "inventory-item.deleted", "InventoryItem", id, { serial });
   revalidatePath("/dashboard/inventory");
+  return { ok: true, value: null };
 }
 
-/**
- * The status write itself, with no permission or rate-limit check of its
- * own. Both public entry points below gate first; the scanner in
- * particular must not be charged the mutation budget twice for one scan.
- */
-async function applyStatus(
+async function applyMovement(
   userId: string,
   id: string,
-  nextStatus: "checked_in" | "checked_out",
-  assignedTo: string
-): Promise<InventoryItemRow> {
-  const item = await prisma.inventoryItem.update({
-    where: { id },
-    data: {
-      status: nextStatus,
-      statusChangedAt: new Date(),
-      assignedTo: nextStatus === "checked_out" ? assignedTo.trim() || null : null
+  movement: StockMovement,
+  entryPoint: "detail" | "single" | "scanner",
+  scannedSerial?: string
+) {
+  const outcome = await prisma.$transaction(async (tx) => {
+    const item = await lockInventoryItem(tx, id);
+    if (scannedSerial && item.serial !== scannedSerial) {
+      throw new InventoryStockError("That label has changed. Scan the current label.");
     }
+    if (entryPoint !== "detail" && item.quantity > 1) {
+      if (entryPoint === "scanner") return { item, action: "manage_stock" as const };
+      throw new InventoryStockError("Open the item to choose which copies to check in or out.");
+    }
+    if (entryPoint === "scanner" && item.status === movement.kind &&
+      (movement.kind === "checked_in" || ("rosterEntryId" in movement
+        ? item.checkouts[0]?.rosterEntryId === movement.rosterEntryId
+        : !item.checkouts[0]?.rosterEntryId && item.assignedTo === movement.holder.trim()))) {
+      return { item, action: "found" as const };
+    }
+    const saved = await recordInventoryMovement(tx, item, movement);
+    return { ...saved, action: movement.kind };
   });
 
-  await logActivity(userId, `inventory-item.${nextStatus}`, "InventoryItem", id, {
-    serial: item.serial,
-    assignedTo: item.assignedTo
-  });
-
-  revalidatePath("/dashboard/inventory");
-  revalidatePath(`/dashboard/inventory/item/${item.serial}`);
-  return toRow(item);
+  if (outcome.action === "checked_in" || outcome.action === "checked_out") {
+    await logActivity(userId, `inventory-item.${outcome.action}`, "InventoryItem", id, {
+      serial: outcome.item.serial,
+      assignedTo: outcome.holder,
+      rosterEntryId: outcome.rosterEntryId,
+      quantity: movement.quantity
+    });
+    revalidatePath("/dashboard/inventory");
+    revalidatePath(`/dashboard/inventory/item/${outcome.item.serial}`);
+  }
+  return { item: toInventoryRow(outcome.item), action: outcome.action };
 }
 
-/**
- * Moves an item between "checked_in" and "checked_out", stamping
- * `statusChangedAt` with the current time. `assignedTo` records who it
- * went out to, and is cleared on check-in.
- */
+function singleMovement(nextStatus: "checked_in" | "checked_out", recipient: CheckoutRecipient | null, checkoutId?: string | null): StockMovement {
+  return nextStatus === "checked_out"
+    ? { kind: nextStatus, ...(recipient ?? { holder: "" }), quantity: 1 }
+    : { kind: nextStatus, quantity: 1, checkoutId };
+}
+
 export async function setInventoryStatus(
   id: string,
   nextStatus: "checked_in" | "checked_out",
-  assignedTo: string
-): Promise<InventoryItemRow> {
+  recipient: CheckoutRecipient | null,
+  checkoutId?: string | null
+): Promise<SaveResult<InventoryItemRow>> {
+  return moveStock(id, singleMovement(nextStatus, recipient, checkoutId), "single");
+}
+
+export async function moveInventoryCopies(id: string, movement: StockMovement): Promise<SaveResult<InventoryItemRow>> {
+  return moveStock(id, movement, "detail");
+}
+
+async function moveStock(id: string, movement: StockMovement, entryPoint: "detail" | "single"): Promise<SaveResult<InventoryItemRow>> {
   const session = await assertPagePermission("inventory", "edit");
-  return applyStatus(session.user.id, id, nextStatus, assignedTo);
+  try {
+    const { item } = await applyMovement(session.user.id, id, movement, entryPoint);
+    return { ok: true, value: item };
+  } catch (error) {
+    if (error instanceof InventoryStockError) return { ok: false, error: error.message };
+    throw error;
+  }
 }
 
 export type ScanResult =
-  | { ok: true; item: InventoryItemRow; action: "found" | "checked_in" | "checked_out" }
-  | { ok: false; reason: "unknown-serial" | "not-scannable"; serial: string | null };
+  | { ok: true; item: InventoryItemRow; action: "found" | "checked_in" | "checked_out" | "manage_stock" }
+  | { ok: false; reason: "unknown-serial" | "not-scannable"; serial: string | null }
+  | { ok: false; reason: "stock"; serial: string; error: string };
 
 /**
  * One round trip for the scanner: resolve a serial and, in check-in /
@@ -363,7 +416,7 @@ export type ScanResult =
 export async function scanSerial(
   rawCode: string,
   mode: "view" | "check_in" | "check_out",
-  assignedTo: string
+  recipient: CheckoutRecipient | null
 ): Promise<ScanResult> {
   const session = await assertPagePermission("inventory", mode === "view" ? "view" : "edit");
 
@@ -372,22 +425,19 @@ export async function scanSerial(
     return { ok: false, reason: "not-scannable", serial: serial || null };
   }
 
-  const item = await prisma.inventoryItem.findUnique({ where: { serial } });
+  const [item] = await prisma.$transaction([
+    prisma.inventoryItem.findUnique({ where: { serial }, include: inventoryWithCheckouts })
+  ], { isolationLevel: "RepeatableRead" });
   if (!item) return { ok: false, reason: "unknown-serial", serial };
 
-  if (mode === "view") return { ok: true, item: toRow(item), action: "found" };
+  if (mode === "view") return { ok: true, item: toInventoryRow(item), action: "found" };
 
   const nextStatus = mode === "check_in" ? "checked_in" : "checked_out";
-  const holder = assignedTo.trim() || null;
-
-  // Scanning the same label twice in a burst is normal — a camera
-  // scanner fires on every frame it decodes. Re-applying the same status
-  // would reset statusChangedAt and bury the real time the item went
-  // out, so treat a no-op scan as a lookup.
-  if (item.status === nextStatus && (nextStatus === "checked_in" || item.assignedTo === holder)) {
-    return { ok: true, item: toRow(item), action: "found" };
+  try {
+    const result = await applyMovement(session.user.id, item.id, singleMovement(nextStatus, recipient), "scanner", serial);
+    return { ok: true, ...result };
+  } catch (error) {
+    if (error instanceof InventoryStockError) return { ok: false, reason: "stock", serial, error: error.message };
+    throw error;
   }
-
-  const updated = await applyStatus(session.user.id, item.id, nextStatus, assignedTo);
-  return { ok: true, item: updated, action: nextStatus };
 }

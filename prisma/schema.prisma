@@ -242,6 +242,7 @@ model RosterEntry {
 
   eventAttendance EventAttendance[]
   flightEvaluations FlightEvaluationCadet[]
+  inventoryCheckouts InventoryCheckout[]
   staffEvaluations  StaffEvaluation[]
   promotionCases    PromotionCase[]
   comments          CadetComment[]
@@ -343,7 +344,7 @@ model EventAttendance {
 //
 // `sku` is unchanged and still means what it did — a *model* identifier
 // shared by every copy of an item ("beret, 7 1/4"). `serial` identifies
-// one physical copy. Both can be set on the same row.
+// the tagged item or the label shared by a group of copies.
 model InventoryItem {
   id              String    @id @default(cuid())
   serial          String    @unique
@@ -361,8 +362,25 @@ model InventoryItem {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
+  checkouts       InventoryCheckout[]
+
   @@index([category])
   @@index([status])
+}
+
+model InventoryCheckout {
+  id              String   @id @default(cuid())
+  inventoryItemId String
+  holder          String?
+  rosterEntryId   String?
+  quantity        Int
+  checkedOutAt    DateTime @default(now())
+
+  inventoryItem InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Restrict)
+  rosterEntry   RosterEntry?  @relation(fields: [rosterEntryId], references: [id], onDelete: SetNull)
+
+  @@index([inventoryItemId])
+  @@index([rosterEntryId])
 }
 
 // ASSUMPTION: CalendarEvent = unit calendar (drill, PT, parades, etc.).

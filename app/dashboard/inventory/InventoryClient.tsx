@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   createInventoryItems,
   deleteInventoryItem,
@@ -13,14 +14,14 @@ import {
 import type { InventoryItemRow } from "./types";
 import ScannerPanel from "./ScannerPanel";
 import QrCode from "./QrCode";
+import CheckoutRecipientField from "./CheckoutRecipientField";
+import { hasCheckoutRecipient, type CheckoutCadet, type CheckoutRecipient } from "@/lib/inventory-recipient";
 import { expandSerialBase, itemUrl, normalizeSerial, SERIAL_PREFIX } from "@/lib/serial";
 
 /* =====================================================================
    Logistics — the unit's serialized property book
    ---------------------------------------------------------------------
-   Every row is one tagged thing. The serial is the spine of the page:
-   it's printed on the item, it's what the camera resolves, and it's the
-   column everything else hangs off.
+   Each row has one label for an individual item or a group of copies.
 ===================================================================== */
 
 /** Selecting more than this for one print run is a mistake, not a plan. */
@@ -52,7 +53,12 @@ type FormState = {
   notes: string;
 };
 
-export default function InventoryClient({ initial, canEdit }: { initial: InventoryItemRow[]; canEdit: boolean }) {
+export default function InventoryClient({ initial, canEdit, roster }: {
+  initial: InventoryItemRow[];
+  canEdit: boolean;
+  roster: CheckoutCadet[];
+}) {
+  const router = useRouter();
   const [items, setItems] = useState(initial);
   const [composing, setComposing] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -67,6 +73,8 @@ export default function InventoryClient({ initial, canEdit }: { initial: Invento
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
 
+  useEffect(() => setItems(initial), [initial]);
+
   const categories = useMemo(() => {
     const set = new Set<string>();
     items.forEach((i) => i.category && set.add(i.category));
@@ -77,10 +85,11 @@ export default function InventoryClient({ initial, canEdit }: { initial: Invento
     const needle = query.trim().toLowerCase();
     return items
       .filter((i) => (categoryFilter === "all" ? true : i.category === categoryFilter))
-      .filter((i) => (statusFilter === "all" ? true : i.status === statusFilter))
+      .filter((i) => statusFilter === "all" ||
+        (statusFilter === "checked_in" ? i.availableQuantity > 0 : i.checkedOutQuantity > 0))
       .filter((i) =>
         needle
-          ? [i.serial, i.name, i.sku, i.category, i.location, i.assignedTo]
+          ? [i.serial, i.name, i.sku, i.category, i.location, i.assignedTo, ...i.checkouts.map((checkout) => checkout.holder)]
               .filter(Boolean)
               .some((field) => field!.toLowerCase().includes(needle))
           : true
@@ -91,7 +100,7 @@ export default function InventoryClient({ initial, canEdit }: { initial: Invento
   const counts = useMemo(
     () => ({
       total: items.length,
-      out: items.filter((i) => i.status === "checked_out").length
+      out: items.reduce((total, item) => total + item.checkedOutQuantity, 0)
     }),
     [items]
   );
@@ -192,7 +201,11 @@ export default function InventoryClient({ initial, canEdit }: { initial: Invento
     setBusy(true);
     setError(null);
     try {
-      await deleteInventoryItem(item.id);
+      const result = await deleteInventoryItem(item.id);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
       setItems((prev) => prev.filter((i) => i.id !== item.id));
       setSelected((prev) => {
         const next = new Set(prev);
@@ -206,11 +219,17 @@ export default function InventoryClient({ initial, canEdit }: { initial: Invento
     }
   }
 
-  async function handleStatus(id: string, next: "checked_in" | "checked_out", assignedTo: string) {
+  async function handleStatus(id: string, next: "checked_in" | "checked_out", recipient: CheckoutRecipient | null, checkoutId?: string | null) {
     setBusy(true);
     setError(null);
     try {
-      mergeItem(await setInventoryStatus(id, next, assignedTo));
+      const result = await setInventoryStatus(id, next, recipient, checkoutId);
+      if (!result.ok) {
+        setError(result.error);
+        router.refresh();
+        return;
+      }
+      mergeItem(result.value);
       setCheckoutTargetId(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not update the item.");
@@ -317,6 +336,7 @@ export default function InventoryClient({ initial, canEdit }: { initial: Invento
       {scanning && (
         <ScannerPanel
           canEdit={canEdit}
+          roster={roster}
           onItemChanged={mergeItem}
           onClose={() => setScanning(false)}
         />
@@ -402,10 +422,11 @@ export default function InventoryClient({ initial, canEdit }: { initial: Invento
                   <td>{item.condition ?? "—"}</td>
                   <td>
                     <span className={`reaction-pill${item.status === "checked_out" ? " is-active" : ""}`} style={{ cursor: "default" }}>
-                      {item.status === "checked_out" ? "Checked out" : "Checked in"}
+                      {item.quantity > 1 ? `${item.availableQuantity} in · ${item.checkedOutQuantity} out`
+                        : item.status === "checked_out" ? "Checked out" : "Checked in"}
                     </span>
                   </td>
-                  <td>{item.assignedTo ?? "—"}</td>
+                  <td>{item.assignedTo ?? (item.checkouts.length > 1 ? "Multiple checkouts" : "—")}</td>
                   <td>
                     {item.statusChangedAt
                       ? new Date(item.statusChangedAt).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" })
@@ -418,18 +439,24 @@ export default function InventoryClient({ initial, canEdit }: { initial: Invento
                       </button>
                       {canEdit && (
                         <>
-                          {item.status === "checked_out" ? (
-                            <button className="btn-small" disabled={busy} onClick={() => void handleStatus(item.id, "checked_in", "")}>
+                          {item.quantity > 1 ? (
+                            <Link className="btn-small" href={`/dashboard/inventory/item/${encodeURIComponent(item.serial)}`}>
+                              Manage copies
+                            </Link>
+                          ) : item.status === "checked_out" ? (
+                            <button className="btn-small" disabled={busy}
+                              onClick={() => void handleStatus(item.id, "checked_in", null, item.checkouts[0]?.id)}>
                               Check in
                             </button>
                           ) : checkoutTargetId === item.id ? (
                             <CheckoutInline
                               busy={busy}
+                              roster={roster}
                               onCancel={() => setCheckoutTargetId(null)}
-                              onConfirm={(name) => void handleStatus(item.id, "checked_out", name)}
+                              onConfirm={(recipient) => void handleStatus(item.id, "checked_out", recipient)}
                             />
                           ) : (
-                            <button className="btn-small" disabled={busy} onClick={() => setCheckoutTargetId(item.id)}>
+                            <button className="btn-small" disabled={busy || item.availableQuantity === 0} onClick={() => setCheckoutTargetId(item.id)}>
                               Check out
                             </button>
                           )}
@@ -481,7 +508,11 @@ function QrDialog({ item, onClose }: { item: InventoryItemRow; onClose: () => vo
         <QrCode value={itemUrl(origin, item.serial)} size={200} />
         <p className="inv-modal__serial">{item.serial}</p>
         <p className="inv-modal__name">{item.name}</p>
-        <p className="inv-modal__hint">Any phone camera opens this item. The in-app scanner can check it in or out.</p>
+        <p className="inv-modal__hint">
+          {item.quantity > 1
+            ? "Scan the label to open the item and choose how many copies to check in or out."
+            : "Any phone camera opens this item. The in-app scanner can check it in or out."}
+        </p>
         <div className="content-block__actions">
           <Link
             className="btn-small btn-small--primary"
@@ -506,30 +537,26 @@ function QrDialog({ item, onClose }: { item: InventoryItemRow; onClose: () => vo
 function CheckoutInline({
   onConfirm,
   onCancel,
-  busy
+  busy,
+  roster
 }: {
-  onConfirm: (assignedTo: string) => void;
+  onConfirm: (recipient: CheckoutRecipient) => void;
   onCancel: () => void;
   busy: boolean;
+  roster: CheckoutCadet[];
 }) {
-  const [name, setName] = useState("");
+  const [recipient, setRecipient] = useState<CheckoutRecipient | null>(null);
   return (
-    <span style={{ display: "inline-flex", gap: "0.35rem" }}>
-      <input
-        className="form-input"
-        style={{ width: "140px" }}
-        placeholder="Checked out to…"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        autoFocus
-      />
-      <button className="btn-small btn-small--primary" disabled={busy || !name.trim()} onClick={() => onConfirm(name)}>
+    <div className="inv-checkout-inline">
+      <CheckoutRecipientField roster={roster} value={recipient} onChange={setRecipient} />
+      <button className="btn-small btn-small--primary" disabled={busy || !hasCheckoutRecipient(recipient)}
+        onClick={() => recipient && onConfirm(recipient)}>
         Confirm
       </button>
       <button className="btn-small" disabled={busy} onClick={onCancel}>
         Cancel
       </button>
-    </span>
+    </div>
   );
 }
 
@@ -611,7 +638,7 @@ function ItemForm({
           <input
             className="form-input"
             type="number"
-            min={mode === "create" ? 1 : 0}
+            min={mode === "create" ? 1 : initial?.checkedOutQuantity ?? 0}
             max={form.tagEach ? 100 : undefined}
             value={form.howMany}
             onChange={(e) => set("howMany", e.target.value)}
@@ -626,7 +653,7 @@ function ItemForm({
               <span className="inv-form__hint">
                 {form.tagEach
                   ? `Creates ${howMany} row${howMany === 1 ? "" : "s"}, each with its own serial and label.`
-                  : "Off: one row, one serial for the whole lot. Use for bulk stock like insignia."}
+                  : "One label for the group. Check copies in or out by quantity, for example Airman ranks."}
               </span>
             </span>
           </label>
@@ -647,10 +674,12 @@ function ItemForm({
           <input className="form-input" placeholder="Supply room, cage 2" value={form.location} onChange={(e) => set("location", e.target.value)} />
         </label>
 
-        <label className="inv-form__field">
-          <span className="inv-form__label">Currently with</span>
-          <input className="form-input" placeholder="Optional" value={form.assignedTo} onChange={(e) => set("assignedTo", e.target.value)} />
-        </label>
+        {!initial?.checkedOutQuantity && (
+          <label className="inv-form__field">
+            <span className="inv-form__label">Currently with</span>
+            <input className="form-input" placeholder="Optional" value={form.assignedTo} onChange={(e) => set("assignedTo", e.target.value)} />
+          </label>
+        )}
 
         <label className="inv-form__field inv-form__field--full">
           <span className="inv-form__label">Notes</span>

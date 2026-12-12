@@ -18,6 +18,9 @@ export type InventoryItemRow = {
   category: string | null;
   sku: string | null;
   quantity: number;
+  checkedOutQuantity: number;
+  availableQuantity: number;
+  checkouts: { id: string | null; holder: string | null; quantity: number }[];
   condition: string | null;
   status: string;
   statusChangedAt: string | null;

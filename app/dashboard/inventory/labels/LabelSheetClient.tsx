@@ -87,7 +87,10 @@ const PRESETS: Preset[] = [
   }
 ];
 
-export default function LabelSheetClient({ items, truncated }: { items: InventoryItemRow[]; truncated: boolean }) {
+export default function LabelSheetClient({ items, truncated }: {
+  items: Pick<InventoryItemRow, "id" | "serial" | "name" | "category">[];
+  truncated: boolean;
+}) {
   const [presetId, setPresetId] = useState(PRESETS[0].id);
   const [showName, setShowName] = useState(true);
   const [origin, setOrigin] = useState("");

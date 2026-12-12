@@ -4,7 +4,8 @@ import { requirePagePermission } from "@/lib/permissions-server";
 import { canEdit } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import InventoryClient from "./InventoryClient";
-import type { InventoryItemRow } from "./types";
+import { inventoryWithCheckouts } from "@/lib/inventory-stock";
+import { listCheckoutCadets, toInventoryRow } from "./inventory-row";
 
 export const metadata = { title: "Logistics" };
 
@@ -14,23 +15,11 @@ export default async function InventoryPage() {
 
   // Serial order, not name order: the property book is numbered, and a
   // cadet holding a labeled item is looking for its number.
-  const items = await prisma.inventoryItem.findMany({ orderBy: { serial: "asc" } });
-
-  const initial: InventoryItemRow[] = items.map((i) => ({
-    id: i.id,
-    serial: i.serial,
-    serialAssigned: i.serialAssigned,
-    name: i.name,
-    category: i.category,
-    sku: i.sku,
-    quantity: i.quantity,
-    condition: i.condition,
-    status: i.status,
-    statusChangedAt: i.statusChangedAt ? i.statusChangedAt.toISOString() : null,
-    location: i.location,
-    assignedTo: i.assignedTo,
-    notes: i.notes
-  }));
-
-  return <InventoryClient initial={initial} canEdit={editable} />;
+  const [[items], roster] = await Promise.all([
+    prisma.$transaction([
+      prisma.inventoryItem.findMany({ orderBy: { serial: "asc" }, include: inventoryWithCheckouts })
+    ], { isolationLevel: "RepeatableRead" }),
+    editable ? listCheckoutCadets() : []
+  ]);
+  return <InventoryClient initial={items.map(toInventoryRow)} canEdit={editable} roster={roster} />;
 }

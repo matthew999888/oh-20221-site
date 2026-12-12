@@ -6,7 +6,8 @@ import { requirePagePermission } from "@/lib/permissions-server";
 import { canEdit } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { normalizeSerial } from "@/lib/serial";
-import type { InventoryItemRow } from "../../types";
+import { inventoryWithCheckouts } from "@/lib/inventory-stock";
+import { listCheckoutCadets, toInventoryRow } from "../../inventory-row";
 import ItemDetailClient from "./ItemDetailClient";
 
 /* =====================================================================
@@ -25,50 +26,46 @@ export default async function InventoryItemPage({ params }: { params: Promise<{ 
   const serial = normalizeSerial(decodeURIComponent(rawSerial));
   if (!serial) notFound();
 
-  const item = await prisma.inventoryItem.findUnique({ where: { serial } });
+  const [item] = await prisma.$transaction([
+    prisma.inventoryItem.findUnique({ where: { serial }, include: inventoryWithCheckouts })
+  ], { isolationLevel: "RepeatableRead" });
   if (!item) return <UnknownSerial serial={serial} />;
-
-  const row: InventoryItemRow = {
-    id: item.id,
-    serial: item.serial,
-    serialAssigned: item.serialAssigned,
-    name: item.name,
-    category: item.category,
-    sku: item.sku,
-    quantity: item.quantity,
-    condition: item.condition,
-    status: item.status,
-    statusChangedAt: item.statusChangedAt ? item.statusChangedAt.toISOString() : null,
-    location: item.location,
-    assignedTo: item.assignedTo,
-    notes: item.notes
-  };
 
   // Movement history for this item, newest first. The activity log is
   // append-only and already records every check-in/out with the serial,
   // so this is a read of something the app was writing anyway.
-  const history = await prisma.activityLog.findMany({
-    where: { targetType: "InventoryItem", targetId: item.id },
-    orderBy: { createdAt: "desc" },
-    take: 25,
-    include: { user: { select: { name: true, email: true } } }
-  });
+  const [history, roster] = await Promise.all([
+    prisma.activityLog.findMany({
+      where: { targetType: "InventoryItem", targetId: item.id },
+      orderBy: { createdAt: "desc" },
+      take: 25,
+      include: { user: { select: { name: true, email: true } } }
+    }),
+    editable ? listCheckoutCadets() : []
+  ]);
 
   const events = history.map((entry) => ({
     id: entry.id,
     action: entry.action,
     at: entry.createdAt.toISOString(),
     by: entry.user?.name ?? entry.user?.email ?? "Someone",
-    holder: readHolder(entry.metadata)
+    holder: readHolder(entry.metadata),
+    quantity: readQuantity(entry.metadata)
   }));
 
-  return <ItemDetailClient item={row} canEdit={editable} events={events} />;
+  return <ItemDetailClient item={toInventoryRow(item)} canEdit={editable} events={events} roster={roster} />;
 }
 
 function readHolder(metadata: unknown): string | null {
   if (!metadata || typeof metadata !== "object") return null;
   const value = (metadata as Record<string, unknown>).assignedTo;
   return typeof value === "string" && value.trim() ? value : null;
+}
+
+function readQuantity(metadata: unknown): number | null {
+  if (!metadata || typeof metadata !== "object") return null;
+  const value = (metadata as Record<string, unknown>).quantity;
+  return typeof value === "number" ? value : null;
 }
 
 function UnknownSerial({ serial }: { serial: string }) {
