@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import QrCode from "../../QrCode";
 import CheckoutRecipientField from "../../CheckoutRecipientField";
-import { moveInventoryCopies } from "../../_actions";
+import { moveInventoryCopies, restoreInventoryCopy } from "../../_actions";
 import type { InventoryItemRow } from "../../types";
 import type { StockMovement } from "@/lib/inventory-stock";
 import { hasCheckoutRecipient, type CheckoutCadet, type CheckoutRecipient } from "@/lib/inventory-recipient";
@@ -18,13 +18,15 @@ export type ItemEvent = {
   by: string;
   holder: string | null;
   quantity: number | null;
+  needsAttention: boolean;
 };
 
 const ACTION_LABELS: Record<string, string> = {
   "inventory-item.created": "Tagged and added",
   "inventory-item.updated": "Details edited",
   "inventory-item.checked_out": "Checked out",
-  "inventory-item.checked_in": "Checked in"
+  "inventory-item.checked_in": "Checked in",
+  "inventory-item.restored": "Returned to available stock"
 };
 
 export default function ItemDetailClient({
@@ -42,6 +44,7 @@ export default function ItemDetailClient({
   const [item, setItem] = useState(initialItem);
   const [recipient, setRecipient] = useState<CheckoutRecipient | null>(null);
   const [copies, setCopies] = useState("1");
+  const [needsAttention, setNeedsAttention] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [origin, setOrigin] = useState("");
@@ -63,6 +66,7 @@ export default function ItemDetailClient({
         return;
       }
       setItem(result.value);
+      setNeedsAttention(false);
       if (movement.kind === "checked_out") {
         setRecipient(null);
         setCopies("1");
@@ -70,6 +74,21 @@ export default function ItemDetailClient({
       router.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not update the item.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function restore() {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await restoreInventoryCopy(item.id);
+      if (!result.ok) setError(result.error);
+      else setItem(result.value);
+      router.refresh();
+    } catch {
+      setError("Could not return the copy to available stock.");
     } finally {
       setBusy(false);
     }
@@ -110,14 +129,17 @@ export default function ItemDetailClient({
           <dl className="inv-detail__facts">
             <Fact label="Status" value={grouped
               ? `${item.availableQuantity} available · ${item.checkedOutQuantity} checked out`
-              : out ? `Checked out to ${item.assignedTo ?? "—"}` : "In stock"} strong />
+              : out ? `Checked out to ${item.assignedTo ?? "—"}` : item.needsAttentionQuantity ? "Needs attention" : "In stock"} strong />
             <Fact
               label="Since"
               value={item.statusChangedAt ? new Date(item.statusChangedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "—"}
             />
             <Fact label="Location" value={item.location ?? "—"} />
+            {item.size && <Fact label="Size" value={item.size} />}
             <Fact label="Condition" value={item.condition ?? "—"} />
             <Fact label="Quantity" value={String(item.quantity)} />
+            {item.lowStockThreshold !== null && <Fact label="Low-stock threshold" value={String(item.lowStockThreshold)} />}
+            {item.needsAttentionQuantity > 0 && <Fact label="Needs attention" value={String(item.needsAttentionQuantity)} />}
           </dl>
 
           {item.notes && <p className="inv-detail__notes">{item.notes}</p>}
@@ -127,6 +149,17 @@ export default function ItemDetailClient({
               {error}
             </p>
           )}
+
+          {canEdit && item.needsAttentionQuantity > 0 && <button className="btn-small no-print" disabled={busy}
+            onClick={() => void restore()}>Mark 1 ready to issue</button>}
+          {canEdit && out && <label className="form-label inv-return-condition no-print">
+            Return condition
+            <select className="form-input" value={needsAttention ? "attention" : "ready"}
+              onChange={(e) => setNeedsAttention(e.target.value === "attention")}>
+              <option value="ready">Ready to issue</option>
+              <option value="attention">Needs attention</option>
+            </select>
+          </label>}
 
           {grouped && out && (
             <section aria-labelledby="checked-out-copies">
@@ -138,7 +171,7 @@ export default function ItemDetailClient({
                     {canEdit && (
                       <button className="btn-small no-print" disabled={busy}
                         aria-label={`Check in one copy from ${checkout.holder || "unrecorded holder"}`}
-                        onClick={() => void move({ kind: "checked_in", checkoutId: checkout.id, quantity: 1 })}>
+                        onClick={() => void move({ kind: "checked_in", checkoutId: checkout.id, quantity: 1, needsAttention })}>
                         Check in 1
                       </button>
                     )}
@@ -152,7 +185,7 @@ export default function ItemDetailClient({
             <div className="inv-detail__actions no-print">
               {!grouped && out ? (
                 <button className="btn-small btn-small--primary" disabled={busy}
-                  onClick={() => void move({ kind: "checked_in", checkoutId: item.checkouts[0]?.id, quantity: 1 })}>
+                  onClick={() => void move({ kind: "checked_in", checkoutId: item.checkouts[0]?.id, quantity: 1, needsAttention })}>
                   Check in
                 </button>
               ) : item.availableQuantity > 0 && (
@@ -193,6 +226,7 @@ export default function ItemDetailClient({
                 {ACTION_LABELS[event.action] ?? event.action}
                 {event.quantity && event.quantity > 1 ? ` · ${event.quantity} copies` : ""}
                 {event.holder ? ` — ${event.holder}` : ""}
+                {event.needsAttention ? " · Needs attention" : ""}
               </span>
               <span className="inv-history__who">{event.by}</span>
               <span className="inv-history__when">

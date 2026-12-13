@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   createInventoryItems,
   deleteInventoryItem,
-  setInventoryStatus,
+  moveInventoryCopies,
   updateInventoryItem,
   type CreateInventoryInput,
   type InventoryItemInput
@@ -15,6 +15,7 @@ import type { InventoryItemRow } from "./types";
 import ScannerPanel from "./ScannerPanel";
 import QrCode from "./QrCode";
 import CheckoutRecipientField from "./CheckoutRecipientField";
+import InventoryWorkflows from "./InventoryWorkflows";
 import { hasCheckoutRecipient, type CheckoutCadet, type CheckoutRecipient } from "@/lib/inventory-recipient";
 import { expandSerialBase, itemUrl, normalizeSerial, SERIAL_PREFIX } from "@/lib/serial";
 
@@ -32,7 +33,9 @@ const EMPTY_FORM: FormState = {
   name: "",
   category: "",
   sku: "",
+  size: "",
   howMany: "1",
+  lowStockThreshold: "",
   tagEach: false,
   condition: "",
   location: "",
@@ -45,7 +48,9 @@ type FormState = {
   name: string;
   category: string;
   sku: string;
+  size: string;
   howMany: string;
+  lowStockThreshold: string;
   tagEach: boolean;
   condition: string;
   location: string;
@@ -67,7 +72,9 @@ export default function InventoryClient({ initial, canEdit, roster }: {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState<"all" | "checked_in" | "checked_out">("all");
+  const [locationFilter, setLocationFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "checked_in" | "checked_out" | "low" | "attention">("all");
+  const [workflow, setWorkflow] = useState<"lookup" | "issue" | null>(null);
   const [checkoutTargetId, setCheckoutTargetId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -80,27 +87,32 @@ export default function InventoryClient({ initial, canEdit, roster }: {
     items.forEach((i) => i.category && set.add(i.category));
     return Array.from(set).sort();
   }, [items]);
+  const locations = useMemo(() => Array.from(new Set(items.flatMap((item) => item.location ? [item.location] : []))).sort(), [items]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return items
       .filter((i) => (categoryFilter === "all" ? true : i.category === categoryFilter))
+      .filter((i) => !locationFilter || i.location === locationFilter)
       .filter((i) => statusFilter === "all" ||
-        (statusFilter === "checked_in" ? i.availableQuantity > 0 : i.checkedOutQuantity > 0))
+        (statusFilter === "low" ? isLowStock(i) : statusFilter === "attention" ? i.needsAttentionQuantity > 0
+          : statusFilter === "checked_in" ? i.availableQuantity > 0 : i.checkedOutQuantity > 0))
       .filter((i) =>
         needle
-          ? [i.serial, i.name, i.sku, i.category, i.location, i.assignedTo, ...i.checkouts.map((checkout) => checkout.holder)]
+          ? [i.serial, i.name, i.sku, i.size, i.category, i.location, i.assignedTo, ...i.checkouts.map((checkout) => checkout.holder)]
               .filter(Boolean)
               .some((field) => field!.toLowerCase().includes(needle))
           : true
       )
       .sort((a, b) => a.serial.localeCompare(b.serial, undefined, { numeric: true }));
-  }, [items, query, categoryFilter, statusFilter]);
+  }, [items, query, categoryFilter, locationFilter, statusFilter]);
 
   const counts = useMemo(
     () => ({
-      total: items.length,
-      out: items.reduce((total, item) => total + item.checkedOutQuantity, 0)
+      available: items.reduce((total, item) => total + item.availableQuantity, 0),
+      out: items.reduce((total, item) => total + item.checkedOutQuantity, 0),
+      attention: items.reduce((total, item) => total + item.needsAttentionQuantity, 0),
+      low: items.filter(isLowStock).length
     }),
     [items]
   );
@@ -138,7 +150,9 @@ export default function InventoryClient({ initial, canEdit, roster }: {
       name: form.name,
       category: form.category,
       sku: form.sku,
+      size: form.size,
       quantity: form.tagEach ? 1 : howMany,
+      lowStockThreshold: form.lowStockThreshold === "" ? null : Number(form.lowStockThreshold),
       condition: form.condition,
       location: form.location,
       assignedTo: form.assignedTo,
@@ -177,7 +191,9 @@ export default function InventoryClient({ initial, canEdit, roster }: {
         name: form.name,
         category: form.category,
         sku: form.sku,
+        size: form.size,
         quantity: Math.max(0, Math.trunc(Number(form.howMany) || 0)),
+        lowStockThreshold: form.lowStockThreshold === "" ? null : Number(form.lowStockThreshold),
         condition: form.condition,
         location: form.location,
         assignedTo: form.assignedTo,
@@ -219,11 +235,11 @@ export default function InventoryClient({ initial, canEdit, roster }: {
     }
   }
 
-  async function handleStatus(id: string, next: "checked_in" | "checked_out", recipient: CheckoutRecipient | null, checkoutId?: string | null) {
+  async function handleCheckout(id: string, recipient: CheckoutRecipient, quantity: number) {
     setBusy(true);
     setError(null);
     try {
-      const result = await setInventoryStatus(id, next, recipient, checkoutId);
+      const result = await moveInventoryCopies(id, { kind: "checked_out", quantity, ...recipient });
       if (!result.ok) {
         setError(result.error);
         router.refresh();
@@ -244,35 +260,70 @@ export default function InventoryClient({ initial, canEdit, roster }: {
       ? `/dashboard/inventory/labels?ids=${selectedIds.slice(0, MAX_SELECTION).join(",")}`
       : "/dashboard/inventory/labels?all=1";
 
+  const stockCards = [
+    { status: "checked_in", label: "Available", count: counts.available },
+    { status: "checked_out", label: "Checked out", count: counts.out },
+    { status: "attention", label: "Needs attention", count: counts.attention },
+    { status: "low", label: "Low stock", count: counts.low }
+  ] as const;
+
   return (
     <div className="dash-page">
-      <h1 className="dash-page__title">Logistics</h1>
-      <p className="dash-page__subtitle">
-        The unit property book. Every item carries a serial number and a QR label — scan one to find it, check it out, or
-        check it back in.
-      </p>
+      <header className="inv-hub-header no-print">
+        <h1 className="dash-page__title">Logistics Hub</h1>
+        <div className="inv-hub-actions" aria-label="Daily operations">
+          <button className="btn-small" aria-pressed={scanning} onClick={() => {
+            setWorkflow(null);
+            setScanning(!scanning);
+          }}><i className="fa-solid fa-qrcode" aria-hidden="true" /> Scan</button>
+          {canEdit && <button className="btn-small btn-small--primary" aria-pressed={workflow === "issue"} onClick={() => {
+            setScanning(false);
+            setWorkflow(workflow === "issue" ? null : "issue");
+          }}><i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" /> Issue</button>}
+          <button className="btn-small" aria-pressed={workflow === "lookup"} onClick={() => {
+            setScanning(false);
+            setWorkflow(workflow === "lookup" ? null : "lookup");
+          }}><i className="fa-solid fa-rotate-left" aria-hidden="true" /> {canEdit ? "Return" : "Cadet gear"}</button>
+        </div>
+      </header>
 
-      <div className="inv-summary">
-        <span className="inv-summary__stat">
-          <strong>{counts.total}</strong> tagged item{counts.total === 1 ? "" : "s"}
-        </span>
-        <span className="inv-summary__stat">
-          <strong>{counts.out}</strong> checked out
-        </span>
-        <span className="inv-summary__stat inv-summary__stat--muted">
-          Numbers run <code>{SERIAL_PREFIX}-000001</code> up
-        </span>
+      {scanning && (
+        <ScannerPanel canEdit={canEdit} roster={roster} onItemChanged={mergeItem} onClose={() => setScanning(false)} />
+      )}
+      {workflow && (
+        <InventoryWorkflows key={workflow} mode={workflow} items={items} roster={roster} editable={canEdit}
+          onChanged={(updated) => updated.forEach(mergeItem)} />
+      )}
+
+      <div className="inv-stock-cards no-print" aria-label="Stock totals">
+        {stockCards.map(({ status, label, count }) => (
+          <button key={status} className="inv-stock-card" type="button" aria-pressed={statusFilter === status}
+            aria-controls="inventory-list" onClick={() => {
+              setStatusFilter(statusFilter === status ? "all" : status);
+              setQuery("");
+              setCategoryFilter("all");
+              setLocationFilter("");
+            }}>
+            <span>{label}</span>
+            <span className="inv-stock-card__total"><strong>{count}</strong>{" "}
+              {status === "low" ? (count === 1 ? "item" : "items") : (count === 1 ? "copy" : "copies")}
+            </span>
+          </button>
+        ))}
       </div>
 
+      <section id="inventory-list" className="no-print" aria-labelledby="inventory-heading">
+      <h2 id="inventory-heading">Inventory</h2>
       <div className="inv-toolbar no-print">
         <input
           className="form-input inv-toolbar__search"
-          placeholder="Search serial, name, SKU, location, holder…"
+          aria-label="Search inventory"
+          placeholder="Search serial, item, size, or holder"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           type="search"
         />
-        <select className="form-input inv-toolbar__filter" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+        <select className="form-input inv-toolbar__filter" aria-label="Category" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
           <option value="all">All categories</option>
           {categories.map((c) => (
             <option key={c} value={c}>
@@ -282,17 +333,21 @@ export default function InventoryClient({ initial, canEdit, roster }: {
         </select>
         <select
           className="form-input inv-toolbar__filter"
+          aria-label="Stock status"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
         >
           <option value="all">All statuses</option>
-          <option value="checked_in">Checked in</option>
+          <option value="checked_in">Available</option>
           <option value="checked_out">Checked out</option>
+          <option value="low">Low stock</option>
+          <option value="attention">Needs attention</option>
         </select>
 
-        <button className="btn-small" onClick={() => setScanning((s) => !s)}>
-          <i className="fa-solid fa-qrcode" aria-hidden="true" /> {scanning ? "Hide scanner" : "Scan"}
-        </button>
+        <select className="form-input" aria-label="Storage location" value={locationFilter} onChange={(e) => setLocationFilter(e.target.value)}>
+          <option value="">All locations</option>
+          {locations.map((location) => <option key={location}>{location}</option>)}
+        </select>
 
         <Link className="btn-small" href={labelHref} target="_blank" rel="noopener">
           <i className="fa-solid fa-print" aria-hidden="true" />{" "}
@@ -331,15 +386,6 @@ export default function InventoryClient({ initial, canEdit, roster }: {
             ×
           </button>
         </p>
-      )}
-
-      {scanning && (
-        <ScannerPanel
-          canEdit={canEdit}
-          roster={roster}
-          onItemChanged={mergeItem}
-          onClose={() => setScanning(false)}
-        />
       )}
 
       {composing && canEdit && (
@@ -415,6 +461,7 @@ export default function InventoryClient({ initial, canEdit, roster }: {
                   </td>
                   <td>
                     {item.name}
+                    {item.size && <div className="dash-list__meta">Size {item.size}</div>}
                     {item.sku && <div className="dash-list__meta">SKU {item.sku}</div>}
                   </td>
                   <td>{item.category ?? "—"}</td>
@@ -422,9 +469,11 @@ export default function InventoryClient({ initial, canEdit, roster }: {
                   <td>{item.condition ?? "—"}</td>
                   <td>
                     <span className={`reaction-pill${item.status === "checked_out" ? " is-active" : ""}`} style={{ cursor: "default" }}>
-                      {item.quantity > 1 ? `${item.availableQuantity} in · ${item.checkedOutQuantity} out`
+                      {item.needsAttentionQuantity ? `${item.availableQuantity} in · ${item.checkedOutQuantity} out · ${item.needsAttentionQuantity} need attention`
+                        : item.quantity > 1 ? `${item.availableQuantity} in · ${item.checkedOutQuantity} out`
                         : item.status === "checked_out" ? "Checked out" : "Checked in"}
                     </span>
+                    {isLowStock(item) && <div className="dash-list__meta">Low stock</div>}
                   </td>
                   <td>{item.assignedTo ?? (item.checkouts.length > 1 ? "Multiple checkouts" : "—")}</td>
                   <td>
@@ -439,21 +488,22 @@ export default function InventoryClient({ initial, canEdit, roster }: {
                       </button>
                       {canEdit && (
                         <>
-                          {item.quantity > 1 ? (
+                          {(item.quantity > 1 || item.needsAttentionQuantity > 0) && (
                             <Link className="btn-small" href={`/dashboard/inventory/item/${encodeURIComponent(item.serial)}`}>
                               Manage copies
                             </Link>
-                          ) : item.status === "checked_out" ? (
-                            <button className="btn-small" disabled={busy}
-                              onClick={() => void handleStatus(item.id, "checked_in", null, item.checkouts[0]?.id)}>
+                          )}
+                          {item.quantity <= 1 && item.checkedOutQuantity > 0 ? (
+                            <Link className="btn-small" href={`/dashboard/inventory/item/${encodeURIComponent(item.serial)}`}>
                               Check in
-                            </button>
+                            </Link>
                           ) : checkoutTargetId === item.id ? (
                             <CheckoutInline
                               busy={busy}
                               roster={roster}
+                              available={item.availableQuantity}
                               onCancel={() => setCheckoutTargetId(null)}
-                              onConfirm={(recipient) => void handleStatus(item.id, "checked_out", recipient)}
+                              onConfirm={(recipient, quantity) => void handleCheckout(item.id, recipient, quantity)}
                             />
                           ) : (
                             <button className="btn-small" disabled={busy || item.availableQuantity === 0} onClick={() => setCheckoutTargetId(item.id)}>
@@ -488,6 +538,7 @@ export default function InventoryClient({ initial, canEdit, roster }: {
           </tbody>
         </table>
       </div>
+      </section>
 
       {qrItem && <QrDialog item={qrItem} onClose={() => setQrItem(null)} />}
     </div>
@@ -538,19 +589,28 @@ function CheckoutInline({
   onConfirm,
   onCancel,
   busy,
-  roster
+  roster,
+  available
 }: {
-  onConfirm: (recipient: CheckoutRecipient) => void;
+  onConfirm: (recipient: CheckoutRecipient, quantity: number) => void;
   onCancel: () => void;
   busy: boolean;
   roster: CheckoutCadet[];
+  available: number;
 }) {
   const [recipient, setRecipient] = useState<CheckoutRecipient | null>(null);
+  const [quantity, setQuantity] = useState(1);
+  const validQuantity = Number.isInteger(quantity) && quantity >= 1 && quantity <= available;
   return (
     <div className="inv-checkout-inline">
       <CheckoutRecipientField roster={roster} value={recipient} onChange={setRecipient} />
-      <button className="btn-small btn-small--primary" disabled={busy || !hasCheckoutRecipient(recipient)}
-        onClick={() => recipient && onConfirm(recipient)}>
+      {available > 1 && <label className="form-label">Copies
+        <input className="form-input inv-copies-input" type="number" min={1} max={available} value={quantity || ""}
+          onChange={(e) => setQuantity(e.target.valueAsNumber || 0)} />
+      </label>}
+      {validQuantity && <small>{available - quantity} will remain available</small>}
+      <button className="btn-small btn-small--primary" disabled={busy || !hasCheckoutRecipient(recipient) || !validQuantity}
+        onClick={() => recipient && onConfirm(recipient, quantity)}>
         Confirm
       </button>
       <button className="btn-small" disabled={busy} onClick={onCancel}>
@@ -558,6 +618,10 @@ function CheckoutInline({
       </button>
     </div>
   );
+}
+
+function isLowStock(item: InventoryItemRow) {
+  return item.lowStockThreshold !== null && item.availableQuantity <= item.lowStockThreshold;
 }
 
 function ItemForm({
@@ -580,7 +644,9 @@ function ItemForm({
           name: initial.name,
           category: initial.category ?? "",
           sku: initial.sku ?? "",
+          size: initial.size ?? "",
           howMany: String(initial.quantity),
+          lowStockThreshold: initial.lowStockThreshold?.toString() ?? "",
           tagEach: false,
           condition: initial.condition ?? "",
           location: initial.location ?? "",
@@ -638,11 +704,18 @@ function ItemForm({
           <input
             className="form-input"
             type="number"
-            min={mode === "create" ? 1 : initial?.checkedOutQuantity ?? 0}
+            min={mode === "create" ? 1 : (initial?.checkedOutQuantity ?? 0) + (initial?.needsAttentionQuantity ?? 0)}
             max={form.tagEach ? 100 : undefined}
             value={form.howMany}
             onChange={(e) => set("howMany", e.target.value)}
           />
+        </label>
+
+        <label className="inv-form__field">
+          <span className="inv-form__label">Low-stock threshold</span>
+          <input className="form-input" type="number" min={0} step={1} placeholder="Optional"
+            value={form.lowStockThreshold} onChange={(e) => set("lowStockThreshold", e.target.value)} />
+          <span className="inv-form__hint">Flag this item when available copies reach this number or lower.</span>
         </label>
 
         {mode === "create" && (
@@ -662,6 +735,11 @@ function ItemForm({
         <label className="inv-form__field">
           <span className="inv-form__label">SKU / model</span>
           <input className="form-input" placeholder="Shared by every copy" value={form.sku} onChange={(e) => set("sku", e.target.value)} />
+        </label>
+
+        <label className="inv-form__field">
+          <span className="inv-form__label">Size</span>
+          <input className="form-input" placeholder="Optional" value={form.size} onChange={(e) => set("size", e.target.value)} />
         </label>
 
         <label className="inv-form__field">

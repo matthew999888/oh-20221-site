@@ -3970,27 +3970,6 @@ a.pnav__link:hover {
    and the reason why belongs next to the rules that do it.
 ===================================================================== */
 
-.inv-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1.25rem;
-  margin: 0.75rem 0 1rem;
-  font-family: var(--font-ui);
-  font-size: 0.78rem;
-  color: var(--text-300);
-}
-
-.inv-summary__stat strong {
-  color: var(--text-100);
-  font-size: 1rem;
-  margin-right: 0.25rem;
-}
-
-.inv-summary__stat--muted code {
-  font-size: 0.72rem;
-  color: var(--purple-300);
-}
-
 .inv-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -4503,6 +4482,168 @@ a.pnav__link:hover {
   align-items: end;
   flex-wrap: wrap;
   gap: 0.35rem;
+}
+
+.inv-workflow {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+  margin-block: 1rem;
+}
+
+.inv-hub-header,
+.inv-hub-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.inv-hub-header {
+  justify-content: space-between;
+}
+
+.inv-hub-actions .btn-small {
+  justify-content: center;
+  min-height: 2.75rem;
+}
+
+.inv-stock-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-block: 1.25rem;
+}
+
+.inv-stock-card {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.85rem;
+  text-align: start;
+  color: var(--text-200);
+  background: rgba(145, 164, 194, 0.08);
+  border: 1px solid rgba(145, 164, 194, 0.3);
+  border-radius: 0.6rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+.inv-stock-card:hover,
+.inv-stock-card[aria-pressed="true"],
+.inv-hub-actions button[aria-pressed="true"] {
+  border-color: currentColor;
+}
+
+.inv-stock-card__total {
+  color: var(--text-300);
+  font-size: 0.8rem;
+}
+
+.inv-stock-card strong {
+  color: var(--text-100);
+  font-size: clamp(1.4rem, 3vw, 2rem);
+}
+
+.inv-workflow h2,
+#inventory-heading {
+  margin: 0 0 0.5rem;
+  font-size: 1.15rem;
+}
+
+.inv-workflow__fields {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+  min-inline-size: 0;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.inv-loans {
+  display: grid;
+  gap: 0.5rem;
+  width: 100%;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.inv-loans li {
+  padding: 0.75rem;
+  border: 1px solid rgba(145, 164, 194, 0.3);
+  border-radius: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.inv-loans dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.1rem;
+  margin-block: 0.5rem;
+}
+
+.inv-loans dt {
+  color: var(--text-300);
+  font-size: 0.8rem;
+}
+
+.inv-loans dd {
+  margin: 0;
+}
+
+@media (max-width: 40rem) {
+  .inv-stock-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .inv-hub-actions {
+    width: 100%;
+  }
+
+  .inv-hub-actions .btn-small {
+    flex: 1;
+  }
+
+  .inv-workflow .form-label {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+@media screen {
+  .inv-handoff-print {
+    display: none;
+  }
+}
+
+@media print {
+  .inv-handoff-print table {
+    width: 100%;
+    border-collapse: collapse;
+    overflow-wrap: anywhere;
+  }
+
+  .inv-handoff-print tr {
+    break-inside: avoid;
+  }
+
+  .inv-handoff-print th,
+  .inv-handoff-print td {
+    text-align: left;
+    border-bottom: 1px solid #aaa;
+    padding: 0.4rem;
+  }
+}
+
+.inv-copies-input {
+  width: 5rem;
+}
+
+.inv-return-condition {
+  max-width: 15rem;
+  margin-block: 0.75rem;
 }
 
 .inv-history {

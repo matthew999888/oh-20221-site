@@ -17,7 +17,7 @@ import {
   normalizeSerial,
   serialProblem
 } from "@/lib/serial";
-import type { InventoryItemRow } from "./types";
+import type { InventoryHandoff, InventoryItemRow } from "./types";
 import { toInventoryRow } from "./inventory-row";
 
 export type InventoryItemInput = {
@@ -25,6 +25,8 @@ export type InventoryItemInput = {
   category: string;
   sku: string;
   quantity: number;
+  lowStockThreshold?: number | null;
+  size?: string;
   condition: string;
   location: string;
   assignedTo: string;
@@ -150,12 +152,14 @@ function baseData(data: InventoryItemInput) {
     condition: data.condition.trim() || null,
     location: data.location.trim() || null,
     assignedTo: data.assignedTo.trim() || null,
+    lowStockThreshold: data.lowStockThreshold == null ? null : quantityOf(data.lowStockThreshold),
+    size: data.size?.trim() || null,
     notes: data.notes.trim() || null
   };
 }
 
 function quantityOf(value: number): number {
-  return Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0;
+  return Number.isFinite(value) ? Math.min(2147483647, Math.max(0, Math.trunc(value))) : 0;
 }
 
 /**
@@ -266,8 +270,8 @@ export async function updateInventoryItem(
       const current = await lockInventoryItem(tx, id);
       const stock = inventoryStock(current);
       const quantity = quantityOf(data.quantity);
-      if (quantity < stock.checkedOutQuantity) {
-        throw new InventoryStockError(`Quantity cannot be less than the ${stock.checkedOutQuantity} already checked out.`);
+      if (quantity < stock.checkedOutQuantity + current.needsAttentionQuantity) {
+        throw new InventoryStockError("Quantity cannot be less than the total checked out or needing attention.");
       }
       const details = baseData(data);
       if (stock.checkedOutQuantity) details.assignedTo = current.assignedTo;
@@ -314,8 +318,8 @@ export async function deleteInventoryItem(id: string): Promise<SaveResult<null>>
   try {
     serial = await prisma.$transaction(async (tx) => {
       const item = await lockInventoryItem(tx, id);
-      if (inventoryStock(item).checkedOutQuantity) {
-        throw new InventoryStockError("Check in all copies before deleting the item.");
+      if (inventoryStock(item).checkedOutQuantity || item.needsAttentionQuantity) {
+        throw new InventoryStockError("Check in outstanding copies and resolve damaged stock before deleting the item.");
       }
       await tx.inventoryItem.delete({ where: { id } });
       return item.serial;
@@ -356,16 +360,83 @@ async function applyMovement(
   });
 
   if (outcome.action === "checked_in" || outcome.action === "checked_out") {
-    await logActivity(userId, `inventory-item.${outcome.action}`, "InventoryItem", id, {
-      serial: outcome.item.serial,
-      assignedTo: outcome.holder,
-      rosterEntryId: outcome.rosterEntryId,
-      quantity: movement.quantity
-    });
-    revalidatePath("/dashboard/inventory");
-    revalidatePath(`/dashboard/inventory/item/${outcome.item.serial}`);
+    await logMovement(userId, outcome, movement);
   }
   return { item: toInventoryRow(outcome.item), action: outcome.action };
+}
+
+async function logMovement(userId: string, saved: Awaited<ReturnType<typeof recordInventoryMovement>>, movement: StockMovement) {
+  await logActivity(userId, `inventory-item.${movement.kind}`, "InventoryItem", saved.item.id, {
+    serial: saved.item.serial,
+    assignedTo: saved.holder,
+    rosterEntryId: saved.rosterEntryId,
+    quantity: movement.quantity,
+    needsAttention: movement.kind === "checked_in" && Boolean(movement.needsAttention)
+  });
+  revalidatePath("/dashboard/inventory");
+  revalidatePath(`/dashboard/inventory/item/${saved.item.serial}`);
+}
+
+export async function moveInventoryBatch(lines: { id: string; movement: StockMovement }[]): Promise<SaveResult<{
+  items: InventoryItemRow[];
+  handoff: InventoryHandoff | null;
+}>> {
+  const { user } = await assertPagePermission("inventory", "edit");
+  if (!lines.length || lines.length > MAX_BATCH) return { ok: false, error: "Choose between 1 and 100 entries." };
+  try {
+    const results = await prisma.$transaction(async (tx) => {
+      const updated = [];
+      // All batch requests lock in the same order to avoid deadlocks.
+      for (const line of [...lines].sort((a, b) => a.id.localeCompare(b.id))) {
+        const item = await lockInventoryItem(tx, line.id);
+        try {
+          updated.push({ saved: await recordInventoryMovement(tx, item, line.movement), movement: line.movement });
+        } catch (error) {
+          if (error instanceof InventoryStockError) throw new InventoryStockError(`${item.name}: ${error.message}`);
+          throw error;
+        }
+      }
+      return updated;
+    }, { timeout: 15000 });
+    for (const { saved, movement } of results) await logMovement(user.id, saved, movement);
+    const issued = results.filter(({ movement }) => movement.kind === "checked_out");
+    return { ok: true, value: {
+      items: results.map(({ saved }) => toInventoryRow(saved.item)),
+      handoff: issued.length ? {
+        issuedAt: issued[0].saved.item.statusChangedAt!.toISOString(),
+        issuedBy: user.name ?? "Logistics staff",
+        items: issued.map(({ saved, movement }) => ({
+          name: saved.item.name, serial: saved.item.serial, size: saved.item.size,
+          holder: saved.holder, quantity: movement.quantity
+        }))
+      } : null
+    } };
+  } catch (error) {
+    if (error instanceof InventoryStockError) return { ok: false, error: error.message };
+    throw error;
+  }
+}
+
+export async function restoreInventoryCopy(id: string): Promise<SaveResult<InventoryItemRow>> {
+  const { user } = await assertPagePermission("inventory", "edit");
+  try {
+    const item = await prisma.$transaction(async (tx) => {
+      const current = await lockInventoryItem(tx, id);
+      if (current.needsAttentionQuantity < 1) throw new InventoryStockError("No copies need attention.");
+      return tx.inventoryItem.update({
+        where: { id },
+        data: { needsAttentionQuantity: { decrement: 1 } },
+        include: inventoryWithCheckouts
+      });
+    });
+    await logActivity(user.id, "inventory-item.restored", "InventoryItem", id, { quantity: 1 });
+    revalidatePath("/dashboard/inventory");
+    revalidatePath(`/dashboard/inventory/item/${item.serial}`);
+    return { ok: true, value: toInventoryRow(item) };
+  } catch (error) {
+    if (error instanceof InventoryStockError) return { ok: false, error: error.message };
+    throw error;
+  }
 }
 
 function singleMovement(nextStatus: "checked_in" | "checked_out", recipient: CheckoutRecipient | null, checkoutId?: string | null): StockMovement {
@@ -416,7 +487,8 @@ export type ScanResult =
 export async function scanSerial(
   rawCode: string,
   mode: "view" | "check_in" | "check_out",
-  recipient: CheckoutRecipient | null
+  recipient: CheckoutRecipient | null,
+  needsAttention = false
 ): Promise<ScanResult> {
   const session = await assertPagePermission("inventory", mode === "view" ? "view" : "edit");
 
@@ -434,7 +506,10 @@ export async function scanSerial(
 
   const nextStatus = mode === "check_in" ? "checked_in" : "checked_out";
   try {
-    const result = await applyMovement(session.user.id, item.id, singleMovement(nextStatus, recipient), "scanner", serial);
+    const movement = nextStatus === "checked_in"
+      ? { kind: nextStatus, quantity: 1, needsAttention } as const
+      : singleMovement(nextStatus, recipient);
+    const result = await applyMovement(session.user.id, item.id, movement, "scanner", serial);
     return { ok: true, ...result };
   } catch (error) {
     if (error instanceof InventoryStockError) return { ok: false, reason: "stock", serial, error: error.message };

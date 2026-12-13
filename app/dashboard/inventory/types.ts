@@ -20,11 +20,20 @@ export type InventoryItemRow = {
   quantity: number;
   checkedOutQuantity: number;
   availableQuantity: number;
-  checkouts: { id: string | null; holder: string | null; quantity: number }[];
+  needsAttentionQuantity: number;
+  lowStockThreshold: number | null;
+  size: string | null;
+  checkouts: { id: string | null; holder: string | null; rosterEntryId: string | null; quantity: number; checkedOutAt: string | null }[];
   condition: string | null;
   status: string;
   statusChangedAt: string | null;
   location: string | null;
   assignedTo: string | null;
   notes: string | null;
+};
+
+export type InventoryHandoff = {
+  issuedAt: string;
+  issuedBy: string;
+  items: { name: string; serial: string; size: string | null; holder: string | null; quantity: number }[];
 };

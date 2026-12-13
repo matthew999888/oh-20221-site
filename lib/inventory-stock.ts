@@ -12,7 +12,7 @@ type OpenCheckout = Pick<InventoryCheckout, "holder" | "quantity" | "rosterEntry
   checkedOutAt: Date | null;
 };
 
-export function inventoryStock(item: Pick<StockItem, "quantity" | "status" | "assignedTo" | "statusChangedAt" | "checkouts">) {
+export function inventoryStock(item: Pick<StockItem, "quantity" | "status" | "assignedTo" | "statusChangedAt" | "checkouts" | "needsAttentionQuantity">) {
   let checkouts: OpenCheckout[] = item.checkouts;
   if (!checkouts.length && item.status === "checked_out") {
     // Older records marked the entire tagged row out, even for shared stock.
@@ -25,7 +25,11 @@ export function inventoryStock(item: Pick<StockItem, "quantity" | "status" | "as
     }];
   }
   const checkedOutQuantity = checkouts.reduce((sum, checkout) => sum + checkout.quantity, 0);
-  return { checkouts, checkedOutQuantity, availableQuantity: Math.max(0, item.quantity - checkedOutQuantity) };
+  return {
+    checkouts,
+    checkedOutQuantity,
+    availableQuantity: Math.max(0, item.quantity - checkedOutQuantity - item.needsAttentionQuantity)
+  };
 }
 
 export class InventoryStockError extends Error {}
@@ -39,7 +43,7 @@ export async function lockInventoryItem(tx: Prisma.TransactionClient, id: string
 
 export type StockMovement =
   | ({ kind: "checked_out"; quantity: number } & CheckoutRecipient)
-  | { kind: "checked_in"; checkoutId?: string | null; quantity: number };
+  | { kind: "checked_in"; checkoutId?: string | null; quantity: number; needsAttention?: boolean };
 
 // The caller holds the item lock for the whole operation, including the
 // availability check, so concurrent requests cannot issue the same stock.
@@ -96,7 +100,10 @@ export async function recordInventoryMovement(tx: Prisma.TransactionClient, item
     data: {
       status: open.length ? "checked_out" : "checked_in",
       statusChangedAt: new Date(),
-      assignedTo: holders.size === 1 ? open[0].holder : null
+      assignedTo: holders.size === 1 ? open[0].holder : null,
+      ...(movement.kind === "checked_in" && movement.needsAttention
+        ? { needsAttentionQuantity: { increment: quantity } }
+        : {})
     },
     include: inventoryWithCheckouts
   });

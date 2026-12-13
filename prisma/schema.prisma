@@ -353,6 +353,9 @@ model InventoryItem {
   category        String?
   sku             String?
   quantity        Int       @default(0)
+  needsAttentionQuantity Int @default(0)
+  lowStockThreshold Int?
+  size              String?
   condition       String? // e.g. new/good/worn/unserviceable
   status          String    @default("checked_in") // "checked_in" | "checked_out"
   statusChangedAt DateTime? // when status last toggled

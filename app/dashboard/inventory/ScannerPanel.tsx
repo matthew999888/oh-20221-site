@@ -71,6 +71,7 @@ export default function ScannerPanel({
 }) {
   const [mode, setMode] = useState<Mode>("view");
   const [recipient, setRecipient] = useState<CheckoutRecipient | null>(null);
+  const [returnCondition, setReturnCondition] = useState("ready");
   const [manual, setManual] = useState("");
   const [cameraState, setCameraState] = useState<"idle" | "starting" | "live" | "error">("idle");
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -89,12 +90,16 @@ export default function ScannerPanel({
   // started the camera and quietly keep using stale values all session.
   const modeRef = useRef(mode);
   const recipientRef = useRef(recipient);
+  const returnConditionRef = useRef(returnCondition);
   useEffect(() => {
     modeRef.current = mode;
   }, [mode]);
   useEffect(() => {
     recipientRef.current = recipient;
   }, [recipient]);
+  useEffect(() => {
+    returnConditionRef.current = returnCondition;
+  }, [returnCondition]);
 
   const pushLog = useCallback((entry: Omit<LogEntry, "key" | "at">) => {
     setLog((prev) => [{ ...entry, key: `${Date.now()}-${Math.random()}`, at: Date.now() }, ...prev].slice(0, 25));
@@ -125,7 +130,8 @@ export default function ScannerPanel({
 
       setBusy(true);
       try {
-        const result: ScanResult = await scanSerial(serial, activeMode, activeRecipient);
+        const damaged = returnConditionRef.current === "attention";
+        const result: ScanResult = await scanSerial(serial, activeMode, activeRecipient, damaged);
 
         if (!result.ok) {
           pushLog({
@@ -147,7 +153,7 @@ export default function ScannerPanel({
             result.action === "checked_out"
               ? `Checked out to ${result.item.assignedTo ?? "—"}`
               : result.action === "checked_in"
-                ? "Checked in"
+                ? damaged ? "Checked in · needs attention" : "Checked in"
                 : describeCurrent(result.item),
           href: result.item.quantity > 1
             ? `/dashboard/inventory/item/${encodeURIComponent(result.item.serial)}`
@@ -321,6 +327,14 @@ export default function ScannerPanel({
           <CheckoutRecipientField roster={roster} value={recipient} onChange={setRecipient} />
         </div>
       )}
+      {mode === "check_in" && (
+        <label className="form-label scan__field">Return condition
+          <select className="form-input" value={returnCondition} onChange={(e) => setReturnCondition(e.target.value)}>
+            <option value="ready">Ready to issue</option>
+            <option value="attention">Needs attention</option>
+          </select>
+        </label>
+      )}
 
       <div className="scan__stage">
         <video ref={videoRef} className="scan__video" muted playsInline />
@@ -398,7 +412,10 @@ export default function ScannerPanel({
 }
 
 function describeCurrent(item: InventoryItemRow): string {
-  if (item.quantity > 1) return `${item.availableQuantity} available · ${item.checkedOutQuantity} checked out`;
+  if (item.quantity > 1 || item.needsAttentionQuantity > 0) {
+    return `${item.availableQuantity} available · ${item.checkedOutQuantity} checked out${item.needsAttentionQuantity
+      ? ` · ${item.needsAttentionQuantity} need attention` : ""}`;
+  }
   if (item.status === "checked_out") return `Out with ${item.assignedTo ?? "someone"}`;
   return `In stock${item.location ? ` — ${item.location}` : ""}`;
 }

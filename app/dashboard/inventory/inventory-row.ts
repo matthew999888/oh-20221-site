@@ -26,7 +26,12 @@ export function toInventoryRow(item: StockItem): InventoryItemRow {
     quantity: item.quantity,
     checkedOutQuantity,
     availableQuantity,
-    checkouts: checkouts.map(({ id, holder, quantity }) => ({ id, holder, quantity })),
+    needsAttentionQuantity: item.needsAttentionQuantity,
+    lowStockThreshold: item.lowStockThreshold,
+    size: item.size,
+    checkouts: checkouts.map(({ id, holder, rosterEntryId, quantity, checkedOutAt }) => ({
+      id, holder, rosterEntryId, quantity, checkedOutAt: checkedOutAt?.toISOString() ?? null
+    })),
     condition: item.condition,
     status: item.status,
     statusChangedAt: item.statusChangedAt?.toISOString() ?? null,

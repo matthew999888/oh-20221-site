@@ -50,7 +50,9 @@ export default async function InventoryItemPage({ params }: { params: Promise<{ 
     at: entry.createdAt.toISOString(),
     by: entry.user?.name ?? entry.user?.email ?? "Someone",
     holder: readHolder(entry.metadata),
-    quantity: readQuantity(entry.metadata)
+    quantity: readQuantity(entry.metadata),
+    needsAttention: Boolean(entry.metadata && typeof entry.metadata === "object" &&
+      "needsAttention" in entry.metadata && entry.metadata.needsAttention === true)
   }));
 
   return <ItemDetailClient item={toInventoryRow(item)} canEdit={editable} events={events} roster={roster} />;
