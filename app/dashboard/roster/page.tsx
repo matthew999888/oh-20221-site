@@ -50,8 +50,6 @@ export default async function RosterPage() {
                   <th>Grade</th>
                   <th>Flight</th>
                   <th>Position</th>
-                  {/* Portal-only. The public roster at /roster does not
-                      select this column at all. */}
                   <th>Email</th>
                 </tr>
               </thead>

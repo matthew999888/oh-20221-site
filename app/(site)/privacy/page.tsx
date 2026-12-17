@@ -125,19 +125,19 @@ export default function PrivacyPage() {
 
             <h2 id="directory">Directory information and opt-out</h2>
             <p>
-              The public <Link href="/roster">Cadet Roster</Link> page lists cadet name, rank,
-              grade level, flight, and position. Photographs of cadets appear in the public{" "}
-              <Link href="/gallery">Gallery</Link>. We publish these as{" "}
+              The cadet roster is available to authorized users in the cadet portal.
+              Photographs of cadets appear in the public <Link href="/gallery">Gallery</Link>.
+              We publish these photographs as{" "}
               <strong>directory information</strong>, which FERPA allows a school to disclose
               without consent — but only if families are given notice and a reasonable chance to
               refuse (34 CFR § 99.37).
             </p>
             <div className="pub-callout">
               <strong>To opt out:</strong> a parent, guardian, or eligible student may ask that a
-              cadet not appear on the public roster or in public photographs. Email{" "}
+              cadet not appear in public photographs. Email{" "}
               <a href={`mailto:${CONTACTS.sasi.email}`}>{CONTACTS.sasi.email}</a> with the
-              cadet&rsquo;s name. We will remove them from the public roster and from public photo
-              galleries. Opting out does not affect the cadet&rsquo;s participation in the program
+              cadet&rsquo;s name. We will remove their photographs from the public galleries.
+              Opting out does not affect the cadet&rsquo;s participation in the program
               or their records inside the portal.
             </div>
             <p>
@@ -243,7 +243,7 @@ export default function PrivacyPage() {
             <h2 id="rights">Your rights and choices</h2>
             <ul>
               <li>Ask to see, correct, or discuss any record we hold about a cadet</li>
-              <li>Opt out of the public roster and public photographs at any time</li>
+              <li>Opt out of public photographs at any time</li>
               <li>Ask that a specific photograph be removed from the gallery</li>
               <li>Ask us to deactivate a portal account</li>
               <li>

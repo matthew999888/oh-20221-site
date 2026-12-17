@@ -217,22 +217,9 @@ model RosterEntry {
   // `user.email`: that is a portal login credential and only exists for
   // cadets who registered an account, while most of the roster has no
   // account at all. This is the address staff actually reach them on.
-  //
-  // NEVER rendered on the public roster at /roster. A student email
-  // address published on an open web page is a harvesting target, and
-  // the FERPA directory-information opt-out below governs the public
-  // listing — it is not consent to publish contact details. The public
-  // query selects columns explicitly so this one cannot leak by
-  // someone later adding a field to the render.
   email       String?
 
-  // FERPA directory-information opt-out (34 CFR § 99.37). A parent or
-  // eligible student may refuse public disclosure of directory info; when
-  // they do, staff set this true and the cadet is excluded from the
-  // PUBLIC roster at /roster while remaining fully visible inside the
-  // authenticated portal. Defaults false because the district's annual
-  // FERPA notice establishes directory disclosure as opt-out, not opt-in
-  // — if the district's notice says otherwise, flip this default.
+  // Directory-information opt-out recorded when the public roster was active.
   directoryOptOut Boolean @default(false)
 
   createdAt   DateTime @default(now())
@@ -513,7 +500,7 @@ model ContactMessage {
   @@index([handled, createdAt])
 }
 
-// Staff-editable command roster shown on the public homepage. A flat
+// Staff-editable command roster in website administration. A flat
 // list on purpose: the unit's reporting lines were never specified, so
 // ordering carries no structural claim.
 model CommandStaff {

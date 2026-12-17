@@ -4797,8 +4797,7 @@ a.pnav__link:hover {
   }
 }
 
-/* Cadet contact email in the portal roster tables. Portal-only — the
-   public roster never selects the column (see app/(site)/roster). */
+/* Cadet contact email in the portal roster tables. */
 .pers-email {
   color: var(--purple-300);
   text-decoration: none;

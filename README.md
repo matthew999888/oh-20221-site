@@ -198,13 +198,9 @@ Every mutation across dept/ldr/admin routes writes a best-effort
   (add/edit/deactivate/delete), with a flight filter and an "include
   inactive" toggle. Gated by the new `personnel` page key — **Personnel
   Officer**, **1st Sergeant**, and admin get edit; nobody else can even
-  load the page. This is deliberately a *different* page key than
-  `roster`: `/dashboard/roster` and the new public **`/roster`** page
-  both render the exact same `RosterEntry` data **read-only** (see below)
-  — editing only ever happens here.
-- **`/roster`** (public site) — read-only cadet roster, same query/columns
-  as `/dashboard/roster`, just reachable without signing in (added to
-  `middleware.ts`'s public paths and the site header nav).
+  load the page.
+- **`/dashboard/roster`** — read-only cadet roster for signed-in users
+  with the `roster` permission. The retired public `/roster` URL returns HTTP 410.
 - **`/dashboard/inspection`** — IG / Stan Eval's Unit Assessment
   Checklist: a fillable rubric rendered from the static
   `lib/rubric.ts` (Sections 1–5, each item rated on a 4-point or
@@ -301,21 +297,8 @@ bcrypt branch in `lib/password.ts`.
 
 ### FERPA directory information
 
-The public `/roster` page lists cadet names, which is **directory
-information** under FERPA. Federal law requires an opt-out
-(34 CFR § 99.37), so `RosterEntry.directoryOptOut` was added:
-
-```sql
--- Remove a cadet from the PUBLIC roster (still visible in the portal):
-UPDATE "RosterEntry" SET "directoryOptOut" = true WHERE id = '...';
-```
-
-The public roster filters on it; the authenticated portal does not.
-**There is no admin UI for this flag yet** — set it with SQL, or add a
-toggle to `/dashboard/personnel`. Defaults to `false`, matching a
-district FERPA notice that treats directory disclosure as opt-out. If
-your district's notice is opt-**in**, flip the default in
-`prisma/schema.prisma`.
+`RosterEntry.directoryOptOut` retains requests recorded when the public
+roster was active. See the privacy page for the public photograph opt-out.
 
 ### Legal pages
 

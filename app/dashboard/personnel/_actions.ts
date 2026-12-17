@@ -31,7 +31,6 @@ function normalizeEmail(raw: string): string | null {
 function revalidateRosterPages() {
   revalidatePath("/dashboard/personnel");
   revalidatePath("/dashboard/roster");
-  revalidatePath("/roster");
 }
 
 export async function createRosterEntry(data: RosterEntryInput) {

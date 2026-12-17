@@ -13,7 +13,6 @@ const PUBLIC_PATHS = [
   "/gallery",
   "/dept",
   "/ldr",
-  "/roster",
   // Legal pages must stay reachable without an account — a privacy
   // policy behind a login is not notice.
   "/privacy",
@@ -87,6 +86,13 @@ export async function middleware(req: NextRequest) {
         headers: { "Content-Type": "text/plain", ...rateLimitHeaders(limit) }
       }) as NextResponse
     );
+  }
+
+  if (pathname === "/roster" || pathname === "/roster/") {
+    return withSecurityHeaders(new NextResponse("The public cadet roster has been removed.", {
+      status: 410,
+      headers: { "Content-Type": "text/plain; charset=utf-8" }
+    }));
   }
 
   if (isPublicPath(pathname)) {

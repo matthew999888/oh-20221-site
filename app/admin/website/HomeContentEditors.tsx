@@ -300,7 +300,7 @@ export function MessagesInbox({ initial }: { initial: AdminMessage[] }) {
   );
 }
 
-/* ── Command staff (public homepage roster) ──────────────────────── */
+/* ── Command staff records ───────────────────────────────────────── */
 export type AdminStaff = { id: string; rank: string; name: string; role: string; order: number };
 
 export function CommandStaffEditor({ initial }: { initial: AdminStaff[] }) {
@@ -330,9 +330,8 @@ export function CommandStaffEditor({ initial }: { initial: AdminStaff[] }) {
   return (
     <div>
       <p className="dash-page__subtitle">
-        The command staff list on the public homepage. Ordered by the order number — it is a flat
-        list, so the order implies seniority by convention, not a reporting structure. Leave this
-        empty and the site falls back to its built-in list.
+        Command staff records are kept here for website administrators. Use the order number to
+        arrange the list.
       </p>
 
       {rows.map((r) => (

@@ -8,8 +8,7 @@ const NAV = [
   { href: "/", label: "Home" },
   { href: "/announcements", label: "Announcements" },
   { href: "/calendar", label: "Calendar" },
-  { href: "/gallery", label: "Gallery" },
-  { href: "/roster", label: "Roster" }
+  { href: "/gallery", label: "Gallery" }
 ];
 
 /* The old header toggled the mobile menu with a hidden checkbox and a

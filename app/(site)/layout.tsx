@@ -40,9 +40,6 @@ function SiteFooter() {
             <li>
               <Link href="/gallery">Gallery</Link>
             </li>
-            <li>
-              <Link href="/roster">Roster</Link>
-            </li>
           </ul>
         </nav>
 

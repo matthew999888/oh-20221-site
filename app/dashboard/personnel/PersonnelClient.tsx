@@ -75,7 +75,7 @@ export default function PersonnelClient({ initial }: { initial: PersonnelRosterE
     <div className="dash-page">
       <h1 className="dash-page__title">Personnel</h1>
       <p className="dash-page__subtitle">
-        Full cadet roster — additions/edits here also update the read-only Roster views (dashboard and public site).
+        Updates here also appear in the read-only roster in the cadet portal.
       </p>
 
       <div className="content-block__actions" style={{ flexWrap: "wrap", gap: "0.75rem" }}>
