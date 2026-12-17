@@ -217,7 +217,7 @@ export async function gradeDailyAnswer(answerId: string, points: number, note: s
 }
 
 // ---------------------------------------------------------------------
-// Command staff records
+// Command staff roster (public homepage)
 // ---------------------------------------------------------------------
 
 export type CommandStaffInput = { rank: string; name: string; role: string; order: number };
@@ -237,6 +237,7 @@ export async function saveCommandStaff(id: string | null, data: CommandStaffInpu
     : await prisma.commandStaff.create({ data: clean });
 
   await logActivity(session.user.id, "command-staff.saved", "CommandStaff", row.id);
+  revalidatePath("/");
   revalidatePath("/admin/website");
   return row;
 }
@@ -245,5 +246,6 @@ export async function deleteCommandStaff(id: string) {
   const session = await assertPagePermission("website-admin", "edit");
   await prisma.commandStaff.delete({ where: { id } });
   await logActivity(session.user.id, "command-staff.deleted", "CommandStaff", id);
+  revalidatePath("/");
   revalidatePath("/admin/website");
 }

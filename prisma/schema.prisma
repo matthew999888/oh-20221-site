@@ -500,7 +500,7 @@ model ContactMessage {
   @@index([handled, createdAt])
 }
 
-// Staff-editable command roster in website administration. A flat
+// Staff-editable command roster shown on the public homepage. A flat
 // list on purpose: the unit's reporting lines were never specified, so
 // ordering carries no structural claim.
 model CommandStaff {

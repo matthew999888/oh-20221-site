@@ -36,10 +36,20 @@ const PILLARS = [
   }
 ];
 
+/* The command staff roster lives entirely in the database — see
+   Admin -> Website -> Command staff.
+
+   There is deliberately NO hardcoded fallback. One used to exist so a
+   fresh database was never blank, but it made deletion look broken:
+   removing the last person simply brought the built-in list back, with
+   no way to tell the difference. The table is the only source now, so
+   a delete is a delete. */
+
 export default async function HomePage() {
-  const [images, faqs] = await Promise.all([
+  const [images, faqs, staff] = await Promise.all([
     prisma.homeImage.findMany(),
-    prisma.faqItem.findMany({ orderBy: { order: "asc" } })
+    prisma.faqItem.findMany({ orderBy: { order: "asc" } }),
+    prisma.commandStaff.findMany({ orderBy: { order: "asc" } })
   ]);
 
   const imageBySlot = new Map(images.map((i) => [i.slot, i]));
@@ -125,6 +135,43 @@ export default async function HomePage() {
               </article>
             ))}
           </div>
+        </div>
+      </section>
+
+      {/* ── Chain of command ────────────────────────────────────────── */}
+      <section className="pub-section pub-section--rule" aria-labelledby="chain-heading">
+        <div className="pub-wrap">
+          <div className="pub-sectionhead">
+            <p className="pub-sectionhead__label">
+              <span className="pub-eyebrow">School year 2025&ndash;26</span>
+            </p>
+            <div>
+              <h2 className="pub-h2" id="chain-heading">
+                Command staff.
+              </h2>
+              <p className="pub-lede">
+                Cadet positions are appointed annually on merit, performance, and leadership
+                potential.
+              </p>
+            </div>
+          </div>
+
+          {staff.length === 0 ? (
+            <p className="pub-empty">
+              No command staff listed yet. Staff can add people under Admin &rarr; Website &rarr;
+              Command staff.
+            </p>
+          ) : (
+            <div className="pub-roster">
+              {staff.map((p) => (
+                <div className="pub-person" key={p.id}>
+                  <p className="pub-person__rank">{p.rank}</p>
+                  <p className="pub-person__name">{p.name}</p>
+                  <p className="pub-person__role">{p.role}</p>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 

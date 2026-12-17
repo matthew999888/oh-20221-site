@@ -330,8 +330,8 @@ export function CommandStaffEditor({ initial }: { initial: AdminStaff[] }) {
   return (
     <div>
       <p className="dash-page__subtitle">
-        Command staff records are kept here for website administrators. Use the order number to
-        arrange the list.
+        These entries appear in the Command staff section of the public homepage. Use the order
+        number to arrange the list.
       </p>
 
       {rows.map((r) => (
